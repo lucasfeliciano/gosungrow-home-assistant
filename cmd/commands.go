@@ -81,6 +81,8 @@ func init() {
 
 func validateRuntimeDashboardConfiguration() {
 	root := cmds.Unify.GetCmd()
+	// GoUnify attaches its configuration commands during Execute.
+	installPrivateConfigCommands(root)
 	initialize := root.PersistentPreRunE
 	explicit := make(map[string]string)
 	for _, name := range []string{"dashboard-enabled", "dashboard-force-update"} {
@@ -89,6 +91,9 @@ func validateRuntimeDashboardConfiguration() {
 		}
 	}
 	root.PersistentPreRunE = func(command *cobra.Command, args []string) error {
+		if err := preparePrivateConfiguration(command); err != nil {
+			return err
+		}
 		if initialize != nil {
 			if err := initialize(command, args); err != nil {
 				return err

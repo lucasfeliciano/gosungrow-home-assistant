@@ -25,6 +25,7 @@ import (
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/AppService/queryDeviceList"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/WebAppService/getDevicePointAttrs"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api"
+	gosungrowoutput "github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api/GoStruct/output"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api/GoStruct/valueTypes"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -1177,7 +1178,7 @@ func (c *CmdMqtt) GetEndPoints() error {
 	for range Only.Once {
 		fn := filepath.Join(cmds.ConfigDir, "mqtt_endpoints.json")
 		if _, err := os.Stat(fn); errors.Is(err, os.ErrNotExist) {
-			c.Error = os.WriteFile(fn, []byte(DefaultMqttFile), 0644)
+			c.Error = gosungrowoutput.PlainFileWrite(fn, []byte(DefaultMqttFile), 0600)
 			if c.Error != nil {
 				break
 			}
@@ -1186,7 +1187,7 @@ func (c *CmdMqtt) GetEndPoints() error {
 			break
 		}
 
-		raw, err := os.ReadFile(fn)
+		raw, err := gosungrowoutput.PlainFileRead(fn)
 		if err != nil {
 			c.Error = err
 			break
@@ -1207,7 +1208,7 @@ func (c *CmdMqtt) GetEndPoints() error {
 				break
 			}
 			updated = append(updated, '\n')
-			c.Error = os.WriteFile(fn, updated, 0644)
+			c.Error = gosungrowoutput.PlainFileWrite(fn, updated, 0600)
 			if c.Error != nil {
 				break
 			}

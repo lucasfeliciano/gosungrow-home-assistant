@@ -3,22 +3,27 @@ package output
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
 
+// ErrPrivatePermissions marks a failure that must not delete/refetch a secret cache.
+var ErrPrivatePermissions = errors.New("private file permission migration failed")
+
 func ensureParentDir(filename string) error {
 	dir := filepath.Dir(filename)
 	if dir == "." || dir == "" {
 		return nil
 	}
-	return os.MkdirAll(dir, 0o755)
+	return EnsurePrivateParents(dir)
 }
 
 func FileRead(filename string, ref interface{}) error {
-	data, err := os.ReadFile(filename)
+	data, err := PlainFileRead(filename)
 	if err != nil {
 		return err
 	}
@@ -34,7 +39,24 @@ func FileWrite(filename string, ref interface{}, mode os.FileMode) error {
 }
 
 func PlainFileRead(filename string) ([]byte, error) {
-	return os.ReadFile(filename)
+	file, err := os.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, &os.PathError{Op: "read private file", Path: filename, Err: os.ErrInvalid}
+	}
+	if runtime.GOOS != "windows" {
+		if err := file.Chmod(0600); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrPrivatePermissions, err)
+		}
+	}
+	return io.ReadAll(file)
 }
 
 func PlainFileWrite(filename string, data []byte, mode os.FileMode) error {
@@ -56,11 +78,11 @@ func PlainFileWrite(filename string, data []byte, mode os.FileMode) error {
 		}
 	}()
 
-	if _, err := temp.Write(data); err != nil {
+	if err := temp.Chmod(mode); err != nil {
 		_ = temp.Close()
 		return err
 	}
-	if err := temp.Chmod(mode); err != nil {
+	if _, err := temp.Write(data); err != nil {
 		_ = temp.Close()
 		return err
 	}
@@ -104,4 +126,28 @@ func IsJSONSyntaxError(err error) bool {
 		return true
 	}
 	return errors.As(err, &syntaxErr)
+}
+
+// EnsurePrivateParents creates private directories without chmodding shared ancestors.
+func EnsurePrivateParents(dir string) error {
+	info, err := os.Stat(dir)
+	if err == nil {
+		if !info.IsDir() {
+			return &os.PathError{Op: "private directory", Path: dir, Err: os.ErrInvalid}
+		}
+		if filepath.Base(dir) == ".GoSungrow" && runtime.GOOS != "windows" {
+			return os.Chmod(dir, 0700)
+		}
+		return nil
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	parent := filepath.Dir(dir)
+	if parent != dir {
+		if err := EnsurePrivateParents(parent); err != nil {
+			return err
+		}
+	}
+	return os.Mkdir(dir, 0700)
 }

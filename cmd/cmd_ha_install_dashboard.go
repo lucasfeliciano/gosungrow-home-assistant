@@ -966,6 +966,12 @@ func installDashboardCardAsset(assetDir string, assetRoots []string) (string, st
 			continue
 		}
 
+		// Public directories must remain traversable even under the wrapper's private umask.
+		for _, publicDir := range []string{filepath.Join(dir, "www"), targetDir} {
+			if err := os.Chmod(publicDir, 0755); err != nil {
+				return "", "", err
+			}
+		}
 		targetPath := filepath.Join(targetDir, fileName)
 		if err := gosungrowoutput.PlainFileWrite(targetPath, data, 0644); err != nil {
 			lastErr = err

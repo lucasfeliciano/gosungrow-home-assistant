@@ -145,6 +145,9 @@ func (w *Web) Get(endpoint EndPoint) EndPoint {
 
 		if isCached {
 			w.Body, w.Error = w.WebCacheRead(endpoint)
+			if errors.Is(w.Error, output.ErrPrivatePermissions) {
+				break
+			}
 			if w.Error != nil {
 				_ = w.WebCacheRemove(endpoint)
 				isCached = false
@@ -455,28 +458,11 @@ func (w *Web) SetCacheDir(basedir string) error {
 	for range Only.Once {
 		w.cacheDir = filepath.Join(basedir)
 
-		p := cmdPath.NewPath(basedir)
-		if p.DirExists() {
-			break
+		w.Error = output.EnsurePrivateParents(basedir)
+		if w.Error == nil {
+			w.Error = os.Chmod(basedir, 0700)
 		}
 
-		w.Error = p.MkdirAll()
-		if w.Error != nil {
-			break
-		}
-
-		// _, w.Error = os.Stat(w.cacheDir)
-		// if w.Error != nil {
-		// 	if os.IsNotExist(w.Error) {
-		// 		w.Error = nil
-		// 	}
-		// 	break
-		// }
-		//
-		// w.Error = os.MkdirAll(w.cacheDir, 0700)
-		// if w.Error != nil {
-		// 	break
-		// }
 	}
 
 	return w.Error

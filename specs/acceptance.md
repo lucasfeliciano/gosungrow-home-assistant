@@ -147,6 +147,8 @@ Scope: Cross-subsystem executable examples
 
 - **REQ-ACC-101** — Given a denied tree and otherwise valid inventory with `14` and `" 014 "` for the same device, verify that the duplicate rows yield one type-14 device. Separately verify that an unfamiliar positive type can be selected at the existing `other` rank. Given a usable-key row with a missing, null, malformed, zero, negative, or out-of-range type and another valid candidate for the same plant, verify that the plant is unresolved. Standalone installation MUST fail and runtime MUST defer with `target_coverage_incomplete`. Verify zero dashboard, resource, asset, and state writes, preservation of the last complete runtime target set when available, and continued MQTT. Verify these results for live responses, cached responses, and inventory reused from the current MQTT discovery attempt. Verify that an invalid type on a row without a usable key does not block otherwise verified coverage.
 
+- **REQ-ACC-102** — Fresh and existing token files, login-response caches, and configuration MUST receive restrictive modes under a permissive umask. Permission and atomic-write failures MUST prevent promotion and preserve valid prior destination content. Public assets MUST remain readable.
+
 - **REQ-ACC-107** — Production publishing policy MUST reject PRs, branches, test branches, mismatched/unprotected tags, off-branch commits, existing version tags, failed registry checks, and validation failures. Only a matching protected validated release tag may publish.
 
 - **REQ-ACC-108** — Both architectures MUST build with the approved toolchain/dependencies and digest-pinned bases; vulnerability checks MUST pass and scanner failure MUST block publication.

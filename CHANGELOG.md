@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Protect secret files.
 - Restrict publishing to protected release tags, pin base images, scan dependencies, and isolate test fixtures.
 - Upgrade the Go toolchain and compatible vulnerable dependencies. Release remains blocked by GoUnify’s legacy OpenPGP dependency.
 

@@ -14,7 +14,7 @@ Scope: Error taxonomy, retry eligibility, files, secrets, determinism, and compa
 ## Files
 
 - **REQ-XCUT-005** — JSON/config/cache writes that replace existing data MUST write a temporary sibling, set requested mode, sync, close, then rename. Temporary files MUST be cleaned on failure; Windows MAY remove the old destination immediately before rename.
-- **REQ-XCUT-006** — Parent directories MUST be created with `0755`; normal cached JSON uses the implementation default mode and dashboard state uses `0600`.
+- **REQ-XCUT-006** — On POSIX systems private configuration, token files, authentication-response caches, and other runtime JSON MUST use mode `0600`; dedicated GoSungrow state directories MUST use `0700`. Existing permissions MUST be tightened before reuse; failure MUST stop the affected operation as a non-recoverable persistence error. Shared ancestor directories MUST NOT be chmodded. Public dashboard assets retain readable file permissions and traversable directories.
 - **REQ-XCUT-007** — Removing a nonexistent cache file succeeds. An `unexpected end of JSON input` or JSON syntax error is corruption eligible for cache removal/refetch.
 - **REQ-XCUT-008** — Runtime state inside the app MUST live under `/data/.GoSungrow`; assets are read from `/opt/gosungrow/assets`; Home Assistant public assets MUST live only under a config root's `www/gosungrow` and use content-addressed immutable names. Staging remnants and unactivated failed versions MUST be cleaned safely without removing the last verified working version.
 

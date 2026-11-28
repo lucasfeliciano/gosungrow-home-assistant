@@ -1,5 +1,6 @@
 #!/usr/bin/with-contenv bashio
 set -euo pipefail
+umask 077
 
 readonly DEFAULT_HOST="https://augateway.isolarcloud.com"
 readonly DEFAULT_APPKEY="B0455FBE7AA0328DB57B59AA729F05D8"
