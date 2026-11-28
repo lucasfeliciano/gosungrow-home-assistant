@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"flag"
 	"os"
 	"os/exec"
@@ -9,8 +10,49 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MickMake/GoUnify/Unify"
 	"github.com/spf13/cobra"
 )
+
+func TestPrivateConfigWriteAndMQTTTLSPrecedence(t *testing.T) {
+	old := cmds
+	t.Cleanup(func() { cmds = old })
+	framework := Unify.New(Unify.Options{BinaryName: "GoSungrow", BinaryVersion: "test", EnvPrefix: "GOSUNGROW"}, Unify.Flags{})
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, []byte(`{"mqtt-tls":true,"mqtt-ca-file":"stale.pem"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	framework.Commands.CmdConfig.SetPath(path)
+	mqtt := NewCmdMqtt("")
+	mqtt.AttachFlags(framework.GetCmd(), framework.GetViper())
+	framework.GetCmd().PersistentFlags().String("password", "", "password")
+	cmds.Unify, cmds.Mqtt = framework, mqtt
+	t.Setenv("GOSUNGROW_PASSWORD", "sentinel-password")
+	t.Setenv("GOSUNGROW_MQTT_TLS", "true")
+	framework.GetCmd().SetArgs([]string{"config", "write", "--config=" + path, "--mqtt-tls=false", "--mqtt-ca-file="})
+	if err := framework.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	bytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(bytes, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings["mqtt-tls"] != false || settings["mqtt-ca-file"] != "" || settings["password"] != "sentinel-password" {
+		t.Fatal("configuration did not preserve explicit settings and environment credentials")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatalf("config mode=%o", info.Mode().Perm())
+	}
+}
 
 func TestPrivateConfigCommandsRedactSecrets(t *testing.T) {
 	if flag.Arg(0) == "config" {

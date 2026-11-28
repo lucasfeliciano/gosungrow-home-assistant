@@ -257,7 +257,7 @@ for scenario in missing_options invalid_options missing_user missing_password in
           assert_log 'attempt 6 after 49.00s: ready.'
           ;;
       esac
-      if ! grep -Fq -- "mqtt run --mqtt-host=$expected_broker --mqtt-port=$expected_port" "$startup_calls"; then
+      if ! grep -Fq -- "mqtt run --mqtt-host=$expected_broker --mqtt-port=$expected_port --mqtt-tls=false --mqtt-ca-file=" "$startup_calls"; then
         printf '%s\n' "$startup_scenario did not pass its resolved MQTT broker to the CLI" >&2
         exit 1
       fi

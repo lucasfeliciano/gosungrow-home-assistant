@@ -153,6 +153,8 @@ Scope: Cross-subsystem executable examples
 
 - **REQ-ACC-104** — App startup, dashboard installation/reconciliation, login recovery, and MQTT launch MUST omit sentinel passwords/tokens from argv while receiving correct environment configuration.
 
+- **REQ-ACC-105** — MQTT checks MUST cover TCP compatibility, verified TLS, custom CA success, wrong hostname, expired/untrusted certificates, malformed CA, invalid configuration, no plaintext fallback, CLI precedence, and both app broker-selection paths.
+
 - **REQ-ACC-107** — Production publishing policy MUST reject PRs, branches, test branches, mismatched/unprotected tags, off-branch commits, existing version tags, failed registry checks, and validation failures. Only a matching protected validated release tag may publish.
 
 - **REQ-ACC-108** — Both architectures MUST build with the approved toolchain/dependencies and digest-pinned bases; vulnerability checks MUST pass and scanner failure MUST block publication.

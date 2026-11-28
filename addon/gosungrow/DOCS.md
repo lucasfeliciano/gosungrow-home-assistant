@@ -167,6 +167,10 @@ When reporting a battery flow problem, capture the Live Flow display and the Dat
 
 ## Security and MQTT TLS
 
+MQTT keeps its existing TCP default. To enable verified encryption, set `mqtt_tls: true` and explicitly select your broker's TLS port (commonly `mqtt_port: 8883`). Set `mqtt_ca_file` to a readable PEM CA file for a private CA; otherwise leave it empty to use system roots. Certificates must be valid for the configured broker hostname or IP. There is no insecure mode or plaintext fallback. These settings apply to custom and Supervisor-discovered brokers.
+
+Standalone equivalents are `--mqtt-tls`, `--mqtt-ca-file`, `GOSUNGROW_MQTT_TLS`, and `GOSUNGROW_MQTT_CA_FILE`. Precedence is explicit flags, environment, persisted configuration, then defaults. A CA file requires TLS. The app explicitly passes its choices so saved settings cannot override them.
+
 Private runtime JSON uses mode `0600`, and dedicated state directories use `0700` on POSIX. Existing permissions are tightened before reuse. Permission failures stop the affected operation; shared ancestor directories and public dashboard assets retain their separate permissions. The app passes passwords through environment inputs rather than process arguments. Environment credentials still require a trusted local execution environment.
 
 `GOSUNGROW_TRACE_HTTP` accepts `1`, `true`, `yes`, or `on` after trimming and case folding. All other values, including `0`, disable it. Enabled tracing contains transport metadata only, with no payloads, headers, or secrets. Existing logs and backups are not rewritten.

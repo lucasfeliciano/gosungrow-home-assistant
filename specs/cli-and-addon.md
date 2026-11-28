@@ -50,6 +50,10 @@ Scope: Commands, flags, app options, configuration precedence, startup, and rest
 - **REQ-ADDON-012** — A dashboard command classified `operator_action_required` MUST remain nonfatal to MQTT startup, MUST retain the existing bounded dashboard-reconciliation schedule, and MUST report the Core-restart guidance from `REQ-DASH-037`. The wrapper MUST recognize the class but MUST NOT refresh iSolarCloud login, restart the MQTT process, initiate a Core restart, or treat an add-on restart as remediation.
 - **REQ-ADDON-013** — The wrapper MUST trim `gosungrow_host`. Empty selects `https://augateway.isolarcloud.com`; otherwise the value MUST equal one of `https://augateway.isolarcloud.com`, `https://gateway.isolarcloud.com`, `https://gateway.isolarcloud.eu`, `https://gateway.isolarcloud.com.hk`, `https://gateway.isolarcloud.com.cn`, or `https://gateway.isolarcloud.in`. A valid value becomes the configured host exported and persisted before runtime work. An unsupported value is a fatal configuration error and MUST prevent dashboard and MQTT startup without changing API credentials or MQTT selection.
 
+- **REQ-CLI-008** — `--mqtt-tls` (Boolean, default false) and `--mqtt-ca-file` (string, default empty), with environment equivalents `GOSUNGROW_MQTT_TLS` and `GOSUNGROW_MQTT_CA_FILE`, MUST be supported by configuration writing and MQTT runtime. Precedence MUST be explicit flag, environment, persisted configuration, then default. TLS MUST NOT implicitly change the port.
+
+- **REQ-ADDON-017** — App options `mqtt_tls` (Boolean, default false) and `mqtt_ca_file` (string, default empty) MUST be explicitly passed through their environment and CLI equivalents to configuration writing and MQTT runtime, overriding stale persisted values. They apply to custom and Supervisor-discovered brokers without changing broker-selection or discovery-retry rules.
+
 ## Prohibited behavior
 
 - Falling back to Supervisor MQTT credentials when a custom host was explicitly selected.

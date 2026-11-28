@@ -18,6 +18,7 @@ The implementation MUST support this complete set of repository-specific environ
 | `GOSUNGROW_HOST`, `GOSUNGROW_USER`, `GOSUNGROW_PASSWORD`, `GOSUNGROW_APPKEY` | iSolarCloud endpoint and credentials corresponding to the global API flags. |
 | `GOSUNGROW_TOKEN_EXPIRY` | Persisted last-login/token-expiry value corresponding to `--token-expiry`; successful login updates it only under `REQ-CLI-006`. |
 | `GOSUNGROW_MQTT_HOST`, `GOSUNGROW_MQTT_PORT`, `GOSUNGROW_MQTT_USER`, `GOSUNGROW_MQTT_PASSWORD` | MQTT endpoint and credentials; port defaults to `1883`. |
+| `GOSUNGROW_MQTT_TLS`, `GOSUNGROW_MQTT_CA_FILE` | Verified TLS enablement (Boolean, default false) and additional PEM CA path (default empty), under REQ-CLI-008 and REQ-MQTT-028–029. |
 | `GOSUNGROW_CONFIG` | Persisted CLI configuration path and runtime cache/config parent. |
 | `GOSUNGROW_ASSET_DIR` | Managed dashboard asset directory; the app image default is `/opt/gosungrow/assets`. |
 | `GOSUNGROW_DASHBOARD_ENABLED` | Boolean runtime dashboard enable setting corresponding to `--dashboard-enabled`; defaults to false outside explicit configuration. The app derives it from its existing `install_dashboard` option and explicitly passes that choice under REQ-CLI-007. |

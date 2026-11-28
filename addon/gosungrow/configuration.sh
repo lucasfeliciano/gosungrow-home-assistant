@@ -57,11 +57,13 @@ gosungrow_read_app_options() {
       option("debug"; "boolean"; false),
       option("dashboard_language"; "string"; "auto"),
       option("install_dashboard"; "boolean"; false),
-      option("dashboard_force_update"; "boolean"; false)
+      option("dashboard_force_update"; "boolean"; false),
+      option("mqtt_tls"; "boolean"; false),
+      optional_string("mqtt_ca_file")
     ]
-    | select(length == 11) | .[] | ., "\u0000"
+    | select(length == 13) | .[] | ., "\u0000"
   ' "$1" 2>/dev/null)
-  if [ "${#options[@]}" -ne 11 ] || ! [[ "${options[4]}" =~ ^[0-9]{1,5}$ ]] ||
+  if [ "${#options[@]}" -ne 13 ] || ! [[ "${options[4]}" =~ ^[0-9]{1,5}$ ]] ||
     (( 10#${options[4]} < 1 || 10#${options[4]} > 65535 )); then
     return 1
   fi
@@ -77,6 +79,8 @@ gosungrow_read_app_options() {
   GOSUNGROW_DASHBOARD_LANGUAGE="${options[8]}"
   GOSUNGROW_DASHBOARD_ENABLED="${options[9]}"
   GOSUNGROW_DASHBOARD_FORCE_UPDATE="${options[10]}"
+  GOSUNGROW_MQTT_TLS="${options[11]}"
+  GOSUNGROW_MQTT_CA_FILE="${options[12]}"
 }
 
 gosungrow_uptime_centiseconds() {

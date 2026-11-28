@@ -94,6 +94,8 @@ type CmdMqtt struct {
 	Password             string
 	Host                 string
 	Port                 string
+	TLS                  bool
+	CAFile               string
 	DashboardEnabled     bool
 	DashboardForceUpdate bool
 	dashboardTargets     []haDashboardTarget
@@ -239,6 +241,10 @@ func (c *CmdMqtt) AttachFlags(cmd *cobra.Command, viper *viper.Viper) {
 		viper.SetDefault(flagMqttHost, "")
 		cmd.PersistentFlags().StringVarP(&c.Port, flagMqttPort, "", "", "HASSIO: mqtt port.")
 		viper.SetDefault(flagMqttPort, "")
+		cmd.PersistentFlags().BoolVar(&c.TLS, "mqtt-tls", false, "Enable verified MQTT TLS.")
+		cmd.PersistentFlags().StringVar(&c.CAFile, "mqtt-ca-file", "", "Additional MQTT CA PEM file.")
+		viper.SetDefault("mqtt-tls", false)
+		viper.SetDefault("mqtt-ca-file", "")
 		cmd.PersistentFlags().BoolVar(&c.DashboardEnabled, "dashboard-enabled", false, "Enable managed dashboard reconciliation and availability observation.")
 		cmd.PersistentFlags().BoolVar(&c.DashboardForceUpdate, "dashboard-force-update", false, "Permit replacement of externally modified managed dashboards.")
 		viper.SetDefault("dashboard-enabled", false)
@@ -254,6 +260,7 @@ func (c *CmdMqtt) startMQTT(connect func(*cmdHassio.Mqtt) error) error {
 	for range Only.Once {
 		c.log.Info("Connecting to MQTT HASSIO Service...\n")
 		c.Client = cmdHassio.New(cmdHassio.Mqtt{
+			TLS: c.TLS, CAFile: c.CAFile,
 			ClientId:     DefaultServiceName,
 			EntityPrefix: DefaultServiceName,
 			Username:     c.Username,

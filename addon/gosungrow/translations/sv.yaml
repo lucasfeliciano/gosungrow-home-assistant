@@ -12,6 +12,12 @@ configuration:
   mqtt_port:
     name: MQTT-port
     description: MQTT-brokerport.
+  mqtt_tls:
+    name: MQTT TLS
+    description: Verifiera och kryptera MQTT-anslutningen. Ange TLS-porten uttryckligen.
+  mqtt_ca_file:
+    name: MQTT CA-fil
+    description: Valfri PEM-sökväg för privat CA. Kräver MQTT TLS.
   mqtt_username:
     name: MQTT-anvandarnamn
     description: Valfritt MQTT-anvandarnamn. Lamna tomt for att anvanda Home Assistant MQTT-tjanstens uppgifter.
