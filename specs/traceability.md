@@ -193,3 +193,7 @@ The issue #15 battery layout review exercised 48 combinations: wide/compact layo
 | source/configuration inventory checks in `scripts/check_specs.py` | `REQ-COMP-005`–`009`, `REQ-CFG-004`, `REQ-ACC-027` |
 | pull-request coupling check in `scripts/check_spec_change_scope.py` | `REQ-GOV-004`, `011`–`012`; `REQ-ACC-026` |
 | reviewed implementation diff | requirements without a narrower automated artifact; `REQ-COMP-001`–`004`, `007`–`010` |
+
+## Security review hardening
+
+GO-2026-5932 requires a specification amendment before replacing the legacy CLI framework/updater dependency. This is not a vulnerability waiver; CI publication remains blocked by the required both-architecture scanner checks.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Pin base images and scan dependencies.
+- Upgrade the Go toolchain and compatible vulnerable dependencies. Release remains blocked by GoUnify’s legacy OpenPGP dependency.
+
 ## 3.3.15
 
 - Add a sanitized iSolarCloud HTTP 403 record with the exact request, gateway, operation, and session origin during startup and live sync (#37).
