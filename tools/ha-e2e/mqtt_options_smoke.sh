@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 export MSYS_NO_PATHCONV=1
@@ -14,10 +15,6 @@ run_case() (
 
   cleanup() {
     local status=$?
-    if [ "$status" -ne 0 ]; then
-      docker logs "$core" >&2 || true
-      docker logs "$broker" >&2 || true
-    fi
     docker rm -fv "$core" "$broker" >/dev/null 2>&1 || true
     docker network rm "$fixture" >/dev/null 2>&1 || true
     return "$status"

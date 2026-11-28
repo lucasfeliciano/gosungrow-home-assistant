@@ -26,6 +26,8 @@ Scope: Binary/container build, Home Assistant manifest, validation, and publishi
 
 - **REQ-REL-017** — Gorilla WebSocket MUST be pinned to `v1.5.4-0.20240701034025-d67f41855da4` to address GO-2026-6278. A pinned govulncheck MUST scan both supported Linux architectures. Scan failure or reachable findings MUST block publication. Compatible dependency fixes MAY be included; unresolved findings requiring behavior changes MUST return for a specification amendment.
 
+- **REQ-REL-019** — Home Assistant fixture, onboarding, proxy, and broker published host ports MUST bind loopback. Container-only communication MUST use isolated fixture networks. Fixture passwords MUST be generated cryptographically per run with at least 128 bits of entropy. Credentials/tokens MUST remain in private temporary files, be omitted from logs, and be cleaned on success or failure.
+
 ## Prohibited behavior
 
 - Publishing when validation fails.

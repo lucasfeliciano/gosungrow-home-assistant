@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Pin base images and scan dependencies.
+- Pin base images, scan dependencies, and isolate test fixtures.
 - Upgrade the Go toolchain and compatible vulnerable dependencies. Release remains blocked by GoUnify’s legacy OpenPGP dependency.
 
 ## 3.3.15

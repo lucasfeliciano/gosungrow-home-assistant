@@ -149,6 +149,8 @@ Scope: Cross-subsystem executable examples
 
 - **REQ-ACC-108** — Both architectures MUST build with the approved toolchain/dependencies and digest-pinned bases; vulnerability checks MUST pass and scanner failure MUST block publication.
 
+- **REQ-ACC-109** — Fixture services MUST expose no non-loopback host listener. Generated credentials MUST differ across runs, remain absent from logs, and be removed with private temporary material on success and forced failure.
+
 ## Prohibited behavior
 
 An acceptance test MUST NOT weaken its governing subsystem requirement. When an example and a subsystem requirement appear inconsistent, the more specific safety constraint wins and the inconsistency must be corrected.

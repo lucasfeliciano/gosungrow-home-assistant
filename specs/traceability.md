@@ -197,3 +197,5 @@ The issue #15 battery layout review exercised 48 combinations: wide/compact layo
 ## Security review hardening
 
 GO-2026-5932 requires a specification amendment before replacing the legacy CLI framework/updater dependency. This is not a vulnerability waiver; CI publication remains blocked by the required both-architecture scanner checks.
+
+Isolated Home Assistant fixtures exercise REQ-REL-019 and REQ-ACC-109.
