@@ -196,6 +196,10 @@ The issue #15 battery layout review exercised 48 combinations: wide/compact layo
 
 ## Security review hardening
 
+| Security regression artifact | Requirements |
+|---|---|
+| `scripts/test_release_policy.py`, `scripts/release_policy.py` | `REQ-REL-007`, `017`–`018`; `REQ-ACC-107`–`108`: publication eligibility and fail-closed registry checks |
+
 GO-2026-5932 requires a specification amendment before replacing the legacy CLI framework/updater dependency. This is not a vulnerability waiver; CI publication remains blocked by the required both-architecture scanner checks.
 
 Isolated Home Assistant fixtures exercise REQ-REL-019 and REQ-ACC-109.

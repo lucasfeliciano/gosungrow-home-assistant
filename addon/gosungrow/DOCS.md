@@ -167,4 +167,4 @@ When reporting a battery flow problem, capture the Live Flow display and the Dat
 
 ## Security and MQTT TLS
 
-A remaining reachable OpenPGP dependency finding currently blocks release until the CLI framework dependency is remediated.
+Production images publish only from protected `v<app-version>` tags reachable from main/master, after all validation passes. Configure release-tag protection before releasing. Branch builds do not publish. Existing version image tags stop publication; select a new version instead of retagging a release. Latest tags are updated only after both architecture versions succeed, using their recorded digests. A remaining reachable OpenPGP dependency finding currently blocks release until the CLI framework dependency is remediated.

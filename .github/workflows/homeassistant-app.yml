@@ -52,7 +52,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   validate:
@@ -113,6 +112,9 @@ jobs:
         env:
           CGO_ENABLED: 0
         run: go test ./...
+
+      - name: Validate release policy
+        run: python scripts/test_release_policy.py
 
       - name: Scan Go vulnerabilities on both architectures
         run: |
@@ -196,63 +198,61 @@ jobs:
             .
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: validate
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            platform: linux/amd64
-            build_from: ghcr.io/home-assistant/amd64-base@sha256:d4d8bc2b0b4b6158a2c8c863f2a4d20e84d98f829724bf34c3b165f8e3cee33f
-          - arch: aarch64
-            platform: linux/arm64
-            build_from: ghcr.io/home-assistant/aarch64-base@sha256:c1c5c5d83c7b5e75489c0751da127b07314fcf1984c99e24d0dbbe5f1184b4e5
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: production-image-publication
+      cancel-in-progress: false
     steps:
       - name: Check out
         uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
-
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
-
+      - name: Verify release authorization and absence of both version tags
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATION_RESULT: ${{ needs.validate.result }}
+        run: python scripts/release_policy.py
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Read app version
-        id: version
-        shell: bash
-        run: echo "value=$(awk '/^version:/{print $2}' addon/gosungrow/config.yaml)" >> "$GITHUB_OUTPUT"
-
-      - name: Build image tags
-        id: image_tags
+      - name: Publish immutable versions, then latest from exact digests
+        env:
+          IMAGE_OWNER: ${{ github.repository_owner }}
         shell: bash
         run: |
-          {
-            echo "value<<EOF"
-            echo "ghcr.io/${{ github.repository_owner }}/gosungrow-addon-${{ matrix.arch }}:${{ steps.version.outputs.value }}"
-            if [[ "${{ github.ref_type }}" == "tag" || "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "master" ]]; then
-              echo "ghcr.io/${{ github.repository_owner }}/gosungrow-addon-${{ matrix.arch }}:latest"
-            fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Build and push image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: addon/gosungrow/Dockerfile
-          platforms: ${{ matrix.platform }}
-          push: true
-          build-args: |
-            BUILD_FROM=${{ matrix.build_from }}
-            BUILD_ARCH=${{ matrix.arch }}
-            BUILD_VERSION=${{ steps.version.outputs.value }}
-          tags: ${{ steps.image_tags.outputs.value }}
+          set -euo pipefail
+          umask 077
+          metadata="$(mktemp -d)"
+          trap 'rm -rf "$metadata"' EXIT
+          version="$(awk '/^version:/{print $2}' addon/gosungrow/config.yaml)"
+          owner="${IMAGE_OWNER,,}"
+          for arch in amd64 aarch64; do
+            case "$arch" in
+              amd64) platform=linux/amd64; base=ghcr.io/home-assistant/amd64-base@sha256:d4d8bc2b0b4b6158a2c8c863f2a4d20e84d98f829724bf34c3b165f8e3cee33f ;;
+              aarch64) platform=linux/arm64; base=ghcr.io/home-assistant/aarch64-base@sha256:c1c5c5d83c7b5e75489c0751da127b07314fcf1984c99e24d0dbbe5f1184b4e5 ;;
+            esac
+            image="ghcr.io/$owner/gosungrow-addon-$arch"
+            docker buildx build --platform "$platform" --push \
+              --build-arg "BUILD_FROM=$base" --build-arg "BUILD_ARCH=$arch" --build-arg "BUILD_VERSION=$version" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --metadata-file "$metadata/$arch.json" -t "$image:$version" -f addon/gosungrow/Dockerfile .
+            jq -er '.["containerimage.digest"] | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata/$arch.json" > "$metadata/$arch.digest"
+          done
+          for arch in amd64 aarch64; do
+            image="ghcr.io/$owner/gosungrow-addon-$arch"
+            digest="$(cat "$metadata/$arch.digest")"
+            docker buildx imagetools create --prefer-index=false -t "$image:latest" "$image@$digest"
+            printf '%s %s@%s\n' "$GITHUB_SHA" "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
