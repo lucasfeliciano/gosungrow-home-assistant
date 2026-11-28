@@ -637,7 +637,7 @@ func TestCleanupDashboardAssetFilesRetainsActiveAndPrevious(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := cleanupDashboardAssetFiles([]string{root}, active, previous); err != nil {
+	if err := cleanupDashboardAssetFiles([]string{root}, nil, active, previous); err != nil {
 		t.Fatalf("cleanupDashboardAssetFiles: %v", err)
 	}
 	for _, name := range []string{"gosungrow-dashboard-cards." + active[:12] + ".js", "gosungrow-dashboard-cards." + previous[:12] + ".js", "unrelated.js"} {
@@ -653,136 +653,213 @@ func TestCleanupDashboardAssetFilesRetainsActiveAndPrevious(t *testing.T) {
 }
 
 func TestDashboardStorageActivationSkipsYAMLReload(t *testing.T) {
-	assets, root := t.TempDir(), t.TempDir()
-	t.Setenv("GOSUNGROW_CONFIG", filepath.Join(root, "config.json"))
-	template := []byte("views:\n  - cards:\n      - type: markdown\n        content: GoSungrow Test\n")
-	if err := os.WriteFile(filepath.Join(assets, dashboardTemplateFile), template, 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	upgrader := websocket.Upgrader{}
-	var mu sync.Mutex
-	var savedConfig any
-	var resource *haResourceMetadata
-	var resourceReadBack bool
-	reloadCalls := make(chan struct{}, 1)
-	static := http.StripPrefix("/local/", http.FileServer(http.Dir(filepath.Join(root, "www"))))
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/local/") {
-			w.Header().Set("Content-Type", "text/javascript")
-			static.ServeHTTP(w, r)
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			t.Errorf("upgrade websocket: %v", err)
-			return
-		}
-		defer conn.Close()
-		var auth map[string]any
-		if conn.WriteJSON(map[string]any{"type": "auth_required"}) != nil ||
-			conn.ReadJSON(&auth) != nil ||
-			conn.WriteJSON(map[string]any{"type": "auth_ok"}) != nil {
-			t.Error("could not authenticate the dashboard websocket")
-			return
-		}
-
-		for {
-			var request map[string]any
-			if conn.ReadJSON(&request) != nil {
-				return
+	for _, scenario := range []string{"success", "rollback update rejected", "rollback delete rejected"} {
+		t.Run(scenario, func(t *testing.T) {
+			assets, root := t.TempDir(), t.TempDir()
+			t.Setenv("GOSUNGROW_CONFIG", filepath.Join(root, "config.json"))
+			retainedResources := []haResourceMetadata{
+				{ID: "uncertain-legacy", URL: "/local/gosungrow/" + dashboardCardSourceFile, ResourceType: "module"},
+				{ID: "uncertain-hash", URL: "/local/gosungrow/gosungrow-dashboard-cards.cccccccccccc.js?version=old", ResourceType: "module"},
 			}
-			response := map[string]any{"id": request["id"], "type": "result", "success": true}
-			switch request["type"] {
-			case "get_services":
-				response["result"] = map[string]any{"lovelace": map[string]any{"reload_resources": map[string]any{}}}
-			case "call_service":
+			publicDir := filepath.Join(root, "www", dashboardCardResourceDir)
+			if err := os.MkdirAll(publicDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			for _, resource := range retainedResources {
+				parsed, err := url.Parse(resource.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(publicDir, filepath.Base(parsed.Path)), []byte("retained module"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			template := []byte("views:\n  - cards:\n      - type: markdown\n        content: GoSungrow Test\n")
+			if err := os.WriteFile(filepath.Join(assets, dashboardTemplateFile), template, 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			upgrader := websocket.Upgrader{}
+			var mu sync.Mutex
+			var savedConfig any
+			var resource *haResourceMetadata
+			var resourceReadBack bool
+			var failSave, saveRejected bool
+			reloadCalls := make(chan struct{}, 1)
+			static := http.StripPrefix("/local/", http.FileServer(http.Dir(filepath.Join(root, "www"))))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/local/") {
+					w.Header().Set("Content-Type", "text/javascript")
+					static.ServeHTTP(w, r)
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				conn, err := upgrader.Upgrade(w, r, nil)
+				if err != nil {
+					t.Errorf("upgrade websocket: %v", err)
+					return
+				}
+				defer conn.Close()
+				var auth map[string]any
+				if conn.WriteJSON(map[string]any{"type": "auth_required"}) != nil ||
+					conn.ReadJSON(&auth) != nil ||
+					conn.WriteJSON(map[string]any{"type": "auth_ok"}) != nil {
+					t.Error("could not authenticate the dashboard websocket")
+					return
+				}
+
+				for {
+					var request map[string]any
+					if conn.ReadJSON(&request) != nil {
+						return
+					}
+					response := map[string]any{"id": request["id"], "type": "result", "success": true}
+					switch request["type"] {
+					case "get_services":
+						response["result"] = map[string]any{"lovelace": map[string]any{"reload_resources": map[string]any{}}}
+					case "call_service":
+						select {
+						case reloadCalls <- struct{}{}:
+						default:
+						}
+						response["success"] = false
+						response["error"] = map[string]any{"code": "service_validation_error", "message": "Dashboard resources can only be reloaded when they are configured in YAML"}
+					case "get_states", "config/entity_registry/list":
+						response["result"] = []any{}
+					case "lovelace/dashboards/list":
+						dashboards := []haDashboardMetadata{}
+						if savedConfig != nil {
+							dashboards = append(dashboards, haDashboardMetadata{ID: "dashboard", URLPath: defaultDashboardURLPath})
+						}
+						response["result"] = dashboards
+					case "lovelace/resources/list":
+						resources := append([]haResourceMetadata(nil), retainedResources...)
+						if resource != nil {
+							resources = append(resources, *resource)
+							resourceReadBack = true
+						}
+						response["result"] = resources
+					case "lovelace/resources/create", "lovelace/resources/update":
+						isUpdate := request["type"] == "lovelace/resources/update"
+						if saveRejected && scenario == "rollback update rejected" {
+							response["success"] = false
+							response["error"] = map[string]any{"code": "failed", "message": "rollback update rejected"}
+							break
+						}
+						if isUpdate != (resource != nil) || (isUpdate && request["resource_id"] != resource.ID) {
+							t.Errorf("unexpected resource mutation: %#v", request)
+						}
+						resource = &haResourceMetadata{ID: "module", URL: fmt.Sprint(request["url"]), ResourceType: fmt.Sprint(request["res_type"])}
+						resourceReadBack = false
+						response["result"] = resource
+					case "lovelace/resources/delete":
+						if saveRejected && scenario == "rollback delete rejected" {
+							response["success"] = false
+							response["error"] = map[string]any{"code": "failed", "message": "rollback delete rejected"}
+							break
+						}
+						resource = nil
+					case "lovelace/config":
+						if savedConfig == nil {
+							response["success"] = false
+							response["error"] = map[string]any{"code": "config_not_found", "message": "No dashboard config"}
+						} else {
+							response["result"] = savedConfig
+						}
+					case "lovelace/config/save":
+						if failSave && !saveRejected {
+							saveRejected = true
+							response["success"] = false
+							response["error"] = map[string]any{"code": "failed", "message": "dashboard save rejected"}
+							break
+						}
+						if !resourceReadBack {
+							t.Error("dashboard saved before resource read-back")
+						}
+						savedConfig = request["config"]
+					case "lovelace/dashboards/create", "lovelace/dashboards/update":
+					default:
+						t.Errorf("unexpected websocket request: %#v", request)
+					}
+					if conn.WriteJSON(response) != nil {
+						return
+					}
+				}
+			}))
+			defer server.Close()
+
+			opts := haDashboardInstallOptions{
+				AssetDir: assets, HomeAssistantWSURL: "ws" + strings.TrimPrefix(server.URL, "http"),
+				SupervisorToken: "fixture-token", Language: "en", DashboardURLPath: defaultDashboardURLPath,
+			}
+			targets := []haDashboardTarget{{PsID: "plant", PsKey: "device", ViewTitle: "Overview", ViewPath: "overview"}}
+			previousURL := ""
+			for _, title := range []string{"Fresh dashboard", "Upgraded dashboard"} {
+				opts.DashboardTitle = title
+				expectFailure := scenario == "rollback delete rejected" || (scenario == "rollback update rejected" && previousURL != "")
+				mu.Lock()
+				failSave = expectFailure
+				mu.Unlock()
+				priorState, err := os.ReadFile(dashboardStatePath())
+				if err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+				bundle := []byte("/* " + title + " */")
+				if err := os.WriteFile(filepath.Join(assets, dashboardCardSourceFile), bundle, 0600); err != nil {
+					t.Fatal(err)
+				}
+				err = reconcileManagedDashboardWithAssetRoots(context.Background(), targets, opts, []string{root})
 				select {
-				case reloadCalls <- struct{}{}:
+				case <-reloadCalls:
+					t.Fatalf("%s: GoSungrow called the advertised YAML reload action in storage mode", title)
 				default:
 				}
-				response["success"] = false
-				response["error"] = map[string]any{"code": "service_validation_error", "message": "Dashboard resources can only be reloaded when they are configured in YAML"}
-			case "get_states", "config/entity_registry/list":
-				response["result"] = []any{}
-			case "lovelace/dashboards/list":
-				dashboards := []haDashboardMetadata{}
-				if savedConfig != nil {
-					dashboards = append(dashboards, haDashboardMetadata{ID: "dashboard", URLPath: defaultDashboardURLPath})
+				if expectFailure {
+					if err == nil || !strings.Contains(err.Error(), "resource restore") {
+						t.Fatalf("expected resource rollback failure, got %v", err)
+					}
+					mu.Lock()
+					stagedURL := resource.URL
+					mu.Unlock()
+					for _, retainedURL := range []string{previousURL, stagedURL} {
+						if retainedURL == "" {
+							continue
+						}
+						if _, err := os.Stat(filepath.Join(publicDir, filepath.Base(retainedURL))); err != nil {
+							t.Fatalf("rollback removed a required bundle: %v", err)
+						}
+					}
+					afterState, stateErr := os.ReadFile(dashboardStatePath())
+					if (priorState == nil && !os.IsNotExist(stateErr)) || (priorState != nil && (stateErr != nil || !bytes.Equal(priorState, afterState))) {
+						t.Fatal("failed installation changed prior local state")
+					}
+					return
 				}
-				response["result"] = dashboards
-			case "lovelace/resources/list":
-				resources := []haResourceMetadata{}
-				if resource != nil {
-					resources = append(resources, *resource)
-					resourceReadBack = true
+				if err != nil {
+					t.Fatalf("%s: %v", title, err)
 				}
-				response["result"] = resources
-			case "lovelace/resources/create", "lovelace/resources/update":
-				isUpdate := request["type"] == "lovelace/resources/update"
-				if isUpdate != (resource != nil) || (isUpdate && request["resource_id"] != resource.ID) {
-					t.Errorf("unexpected resource mutation: %#v", request)
+				state, err := loadDashboardState(dashboardStatePath())
+				if err != nil {
+					t.Fatal(err)
 				}
-				resource = &haResourceMetadata{ID: "module", URL: fmt.Sprint(request["url"]), ResourceType: fmt.Sprint(request["res_type"])}
-				resourceReadBack = false
-			case "lovelace/resources/delete":
-				resource = nil
-			case "lovelace/config":
-				if savedConfig == nil {
-					response["success"] = false
-					response["error"] = map[string]any{"code": "config_not_found", "message": "No dashboard config"}
-				} else {
-					response["result"] = savedConfig
+				hash := fmt.Sprintf("%x", sha256.Sum256(bundle))
+				wantURL := "/local/gosungrow/gosungrow-dashboard-cards." + hash[:12] + ".js"
+				if state == nil || state.AssetMode != dashboardAssetModeEnhanced || state.AssetURL != wantURL || state.PreviousAssetURL != previousURL {
+					t.Fatalf("%s: unexpected persisted dashboard state: %+v", title, state)
 				}
-			case "lovelace/config/save":
-				if !resourceReadBack {
-					t.Error("dashboard saved before resource read-back")
+				previousURL = wantURL
+				for _, retainedResource := range retainedResources {
+					parsed, err := url.Parse(retainedResource.URL)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, err := os.Stat(filepath.Join(publicDir, filepath.Base(parsed.Path))); err != nil {
+						t.Fatalf("preserved resource lost its local file: %v", err)
+					}
 				}
-				savedConfig = request["config"]
-			case "lovelace/dashboards/create", "lovelace/dashboards/update":
-			default:
-				t.Errorf("unexpected websocket request: %#v", request)
 			}
-			if conn.WriteJSON(response) != nil {
-				return
-			}
-		}
-	}))
-	defer server.Close()
-
-	opts := haDashboardInstallOptions{
-		AssetDir: assets, HomeAssistantWSURL: "ws" + strings.TrimPrefix(server.URL, "http"),
-		SupervisorToken: "fixture-token", Language: "en", DashboardURLPath: defaultDashboardURLPath,
-	}
-	targets := []haDashboardTarget{{PsID: "plant", PsKey: "device", ViewTitle: "Overview", ViewPath: "overview"}}
-	previousURL := ""
-	for _, title := range []string{"Fresh dashboard", "Upgraded dashboard"} {
-		opts.DashboardTitle = title
-		bundle := []byte("/* " + title + " */")
-		if err := os.WriteFile(filepath.Join(assets, dashboardCardSourceFile), bundle, 0600); err != nil {
-			t.Fatal(err)
-		}
-		err := reconcileManagedDashboardWithAssetRoots(context.Background(), targets, opts, []string{root})
-		select {
-		case <-reloadCalls:
-			t.Fatalf("%s: GoSungrow called the advertised YAML reload action in storage mode", title)
-		default:
-		}
-		if err != nil {
-			t.Fatalf("%s: %v", title, err)
-		}
-		state, err := loadDashboardState(dashboardStatePath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		hash := fmt.Sprintf("%x", sha256.Sum256(bundle))
-		wantURL := "/local/gosungrow/gosungrow-dashboard-cards." + hash[:12] + ".js"
-		if state == nil || state.AssetMode != dashboardAssetModeEnhanced || state.AssetURL != wantURL || state.PreviousAssetURL != previousURL {
-			t.Fatalf("%s: unexpected persisted dashboard state: %+v", title, state)
-		}
-		previousURL = wantURL
+		})
 	}
 }
 
@@ -909,8 +986,8 @@ func TestHAWSClientDashboardCalls(t *testing.T) {
 	if err := client.EnsureResource(ctx, "/local/gosungrow/gosungrow-dashboard-cards.0123456789ab.js", dashboardCardResourceType); err != nil {
 		t.Fatalf("EnsureResource: %v", err)
 	}
-	if !sawResourceUpdate {
-		t.Fatal("expected EnsureResource to update the existing managed dashboard card resource")
+	if sawResourceUpdate {
+		t.Fatal("uncertain legacy resource was overwritten")
 	}
 }
 
@@ -1007,10 +1084,10 @@ func TestHAWSClientEnsureResourceUpdatesStaleManagedCardURLs(t *testing.T) {
 			if err := client.EnsureResource(ctx, newURL, dashboardCardResourceType); err != nil {
 				t.Fatalf("EnsureResource: %v", err)
 			}
-			if created {
-				t.Fatal("expected stale managed resource to be updated, not duplicated")
+			if !created {
+				t.Fatal("expected canonical resource creation while preserving uncertain legacy resource")
 			}
-			if updatedURL != newURL {
+			if updatedURL != "" {
 				t.Fatalf("unexpected updated URL: got %q want %q", updatedURL, newURL)
 			}
 		})
@@ -1020,8 +1097,8 @@ func TestHAWSClientEnsureResourceUpdatesStaleManagedCardURLs(t *testing.T) {
 func TestManagedResourceActivationCleanupAndRollback(t *testing.T) {
 	upgrader := websocket.Upgrader{}
 	resources := []haResourceMetadata{
-		{ID: "managed-primary", URL: "https://cdn.example/gosungrow-energy-flow-card-v2.js", ResourceType: dashboardCardResourceType},
-		{ID: "managed-duplicate", URL: "data:text/javascript;base64,Zm9v#v=old", ResourceType: dashboardCardResourceType},
+		{ID: "managed-primary", URL: "/local/gosungrow/gosungrow-dashboard-cards.bbbbbbbbbbbb.js", ResourceType: dashboardCardResourceType},
+		{ID: "managed-duplicate", URL: "data:text/javascript;base64,Zm9v", ResourceType: dashboardCardResourceType},
 		{ID: "unrelated", URL: "/local/community/other-card.js", ResourceType: dashboardCardResourceType},
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1079,6 +1156,8 @@ func TestManagedResourceActivationCleanupAndRollback(t *testing.T) {
 	}
 	defer client.Close()
 	canonicalURL := "/local/gosungrow/gosungrow-dashboard-cards.0123456789ab.js"
+	client.setResourceProof(canonicalURL, "0123456789ab"+strings.Repeat("c", 52), &haDashboardState{AssetURL: "/local/gosungrow/gosungrow-dashboard-cards.bbbbbbbbbbbb.js", AssetHash: strings.Repeat("b", 64)})
+	client.resourceHashes["2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"] = true
 	change, err := client.ActivateManagedResource(ctx, canonicalURL)
 	if err != nil {
 		t.Fatalf("ActivateManagedResource: %v", err)
@@ -1086,21 +1165,25 @@ func TestManagedResourceActivationCleanupAndRollback(t *testing.T) {
 	if change.Action != "updated" || len(change.Before) != 2 || change.Canonical.URL != canonicalURL {
 		t.Fatalf("unexpected resource change: %#v", change)
 	}
-	if err := client.RemoveDuplicateManagedResources(ctx, change.Canonical.ID); err != nil {
-		t.Fatalf("RemoveDuplicateManagedResources: %v", err)
-	}
-	if len(resources) != 2 || resources[0].URL != canonicalURL || resources[1].ID != "unrelated" {
-		t.Fatalf("unexpected resources after cleanup: %#v", resources)
-	}
-	if err := client.RestoreManagedResources(ctx, change.Before); err != nil {
+	if err := client.RestoreManagedResources(ctx, change); err != nil {
 		t.Fatalf("RestoreManagedResources: %v", err)
 	}
-	managed := managedDashboardResources(resources)
+	managed := client.managedResources(resources)
 	if len(managed) != 2 || managed[0].URL != change.Before[0].URL || managed[1].URL != change.Before[1].URL {
 		t.Fatalf("managed resource snapshot was not restored: %#v", resources)
 	}
 	if len(resources) != 3 {
 		t.Fatalf("unrelated resource changed during rollback: %#v", resources)
+	}
+	change, err = client.ActivateManagedResource(ctx, canonicalURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.RemoveDuplicateManagedResources(ctx, change.Canonical); err != nil {
+		t.Fatal(err)
+	}
+	if len(resources) != 2 || resources[0].URL != canonicalURL || resources[1].ID != "unrelated" {
+		t.Fatal("cleanup did not preserve unrelated resource and canonical module")
 	}
 }
 
@@ -1111,11 +1194,11 @@ func TestMatchesManagedDashboardCardResourceMigrationForms(t *testing.T) {
 		"https://cdn.example/assets/gosungrow-energy-flow-card-v2.js?v=1",
 		"/local/gosungrow/gosungrow-dashboard-cards.0123456789ab.js",
 	} {
-		if !matchesManagedDashboardCardResource(value) {
-			t.Fatalf("expected managed resource match for %q", value)
+		if (&haWSClient{}).ownsResource(haResourceMetadata{URL: value}) {
+			t.Fatalf("name alone established ownership for %q", value)
 		}
 	}
-	if matchesManagedDashboardCardResource("/local/community/unrelated-gosungrow-card.js") {
+	if (&haWSClient{}).ownsResource(haResourceMetadata{URL: "/local/community/unrelated-gosungrow-card.js"}) {
 		t.Fatal("unrelated resource was classified as managed")
 	}
 }

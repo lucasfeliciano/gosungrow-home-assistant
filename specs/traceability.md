@@ -196,19 +196,19 @@ The issue #15 battery layout review exercised 48 combinations: wide/compact layo
 
 ## Security review hardening
 
+REQ-XCUT-005–006, 009, 011, 025; REQ-CLI-008; REQ-ADDON-017; REQ-MQTT-001, 028–029; REQ-DASH-019, 031, 047; REQ-API-016; REQ-REL-007, 016–019; REQ-ACC-102–109 are owned by private file output/client/CLI configuration, MQTT transport, app startup, dashboard resource lifecycle, CI and isolated HA fixtures. Evidence: Go security regression tests in these packages; app configuration shell tests; deterministic publishing-policy tests in scripts/; pinned browser smoke, both-architecture builds and vulnerability scans, and reviewed Docker image digests. Documentation: README.md and addon/gosungrow/DOCS.md. Current validation results are reported separately.
+
 | Security regression artifact | Requirements |
 |---|---|
+| `cmd/security_test.go` | `REQ-DASH-031`, `047`; `REQ-ACC-106`: exact ownership proof and concurrent edit/delete/create preservation |
 | `cmdHassio/tls_test.go` | `REQ-MQTT-001`, `028`–`029`; `REQ-ACC-105`: trusted/private CA handshake, wrong hostname, untrusted certificate, invalid configuration, URL credential isolation and TCP compatibility |
 | `iSolarCloud/api/web_trace_test.go` | `REQ-XCUT-011`; `REQ-API-016`; `REQ-ACC-103`: trace Boolean enablement |
 | `iSolarCloud/api/GoStruct/output/file_test.go` | `REQ-XCUT-005`–`006`; `REQ-ACC-102`: private directory/file migration and public asset permissions |
 | `scripts/test_release_policy.py`, `scripts/release_policy.py` | `REQ-REL-007`, `017`–`018`; `REQ-ACC-107`–`108`: publication eligibility and fail-closed registry checks |
-| `cmd/private_config_test.go` | `REQ-CLI-008`; `REQ-XCUT-005`–`006`, `009`, `025`; `REQ-ACC-102`, `105`: actual CLI configuration read/write redaction and atomic replacement, private permissions, preserved environment credentials, explicit TLS/CA precedence |
-| `iSolarCloud/AppService/login/auth_test.go` | `REQ-XCUT-011`; `REQ-ACC-103`: actual successful/malformed login response tracing excludes request passwords, response tokens and headers |
 
 GO-2026-5932 requires a specification amendment before replacing the legacy CLI framework/updater dependency. This is not a vulnerability waiver; CI publication remains blocked by the required both-architecture scanner checks.
 
-Isolated Home Assistant fixtures exercise REQ-REL-019 and REQ-ACC-109.
+| `cmd/private_config_test.go` | `REQ-CLI-008`; `REQ-XCUT-005`–`006`, `009`, `025`; `REQ-ACC-102`, `105`: actual CLI configuration read/write redaction and atomic replacement, private permissions, preserved environment credentials, explicit TLS/CA precedence |
+| `iSolarCloud/AppService/login/auth_test.go` | `REQ-XCUT-011`; `REQ-ACC-103`: actual successful/malformed login response tracing excludes request passwords, response tokens and headers |
 
-Existing `addon/gosungrow/configuration_test.sh` verifies environment credential handoff without password arguments.
-
-`cmd/security_test.go` verifies traversable public asset directories.
+`cmd/cmd_ha_install_dashboard_test.go` also verifies cleanup of proven duplicates after activation while preserving unrelated resources and their referenced local files, including query-bearing URLs. Rejected rollback updates and deletions retain prior/staged bundles and preserve prior local state under `REQ-DASH-019`, `031`, `047` and `REQ-ACC-106`. `cmd/security_test.go` fuzzes ownership URLs and verifies traversable public asset directories. Existing `addon/gosungrow/configuration_test.sh` verifies environment credential handoff without password arguments.

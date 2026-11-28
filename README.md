@@ -123,4 +123,8 @@ Private runtime JSON uses mode `0600`, and dedicated state directories use `0700
 
 `GOSUNGROW_TRACE_HTTP` accepts `1`, `true`, `yes`, or `on` after trimming and case folding. All other values, including `0`, disable it. Enabled tracing contains transport metadata only, with no payloads, headers, or secrets. Existing logs and backups are not rewritten.
 
+Dashboard migration requires exact URL/hash ownership evidence. Unknown inline resources are retained, including old GoSungrow modules whose ownership cannot be proved. Review retained resources manually if they conflict with the active module. Rollback preserves concurrent resource changes and retains prior/staged bundles when it cannot safely reverse its own mutations.
+
+The app retains Home Assistant API/Supervisor access and writable configuration mapping for dashboard management. Disabling dashboard installation does not revoke those permissions.
+
 Production images publish only from protected `v<app-version>` tags reachable from main/master, after all validation passes. Configure release-tag protection before releasing. Branch builds do not publish. Existing version image tags stop publication; select a new version instead of retagging a release. Latest tags are updated only after both architecture versions succeed, using their recorded digests. A remaining reachable OpenPGP dependency finding currently blocks release until the CLI framework dependency is remediated.

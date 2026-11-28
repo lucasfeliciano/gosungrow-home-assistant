@@ -39,3 +39,5 @@ Home Assistant registers `/local` during frontend startup only when the config-r
 - Automatically restarting Core is an unacceptable availability side effect; restarting only the GoSungrow app does not register the route.
 - Registering the resource before HTTP verification exposes browsers to a missing content-addressed URL and possible negative caching.
 - Removing the custom cards would discard the enhanced flow, summary, and source-selection experience rather than isolating its failure mode.
+
+Resource ownership requires exact URL/hash evidence under REQ-DASH-047. Uncertain legacy resources are preserved. Rollback reverses only this attempt's mutations and preserves concurrent edits; conflict retains prior and staged bundles.
