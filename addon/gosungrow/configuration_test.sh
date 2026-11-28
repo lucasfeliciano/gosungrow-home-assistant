@@ -71,7 +71,7 @@ curl() {
     shift
   done
   printf '%s\n' "$limit" >> "$startup_case/requests"
-  request="$(wc -l < "$startup_case/requests")"
+  request="$(wc -l < "$startup_case/requests" | tr -d '[:space:]')"
   if [ "$header" != @- ] || [ "$(cat)" != "Authorization: Bearer sentinel-supervisor-token" ] ||
     [ "$url" != http://supervisor/services/mqtt ]; then
     return 2
@@ -124,6 +124,7 @@ bashio::log.info() { printf '%s\n' "$*"; }
 bashio::log.warning() { printf '%s\n' "$*"; }
 GoSungrow() {
   printf '%s\n' "$*" >> "$startup_case/commands"
+  if [ "$1 $2" = "mqtt run" ]; then printf '%s\n' "$GOSUNGROW_MQTT_USER|$GOSUNGROW_MQTT_PASSWORD" > "$startup_case/mqtt-env"; fi
   case "$startup_scenario:$1 $2" in
     'dashboard_failure:ha install-dashboard'|'cloud_denial:mqtt run')
       printf '%s\n' 'iSolarCloud HTTP denial: status=403' 'GoSungrow-Failure-Class: non_recoverable'
@@ -237,29 +238,31 @@ for scenario in missing_options invalid_options missing_user missing_password in
       assert_equal 0 "$startup_rc" "$startup_scenario starts successfully"
       expected_broker=supervisor-broker
       expected_port=1883
-      expected_auth='--mqtt-user= --mqtt-password='
+      expected_auth='|'
       expected_requests=1
       expected_waits=""
       case "$startup_scenario" in
         custom|custom_offline)
           expected_broker=custom-broker
           if [ "$startup_scenario" = custom_offline ]; then expected_port=2884; fi
-          expected_auth='--mqtt-user=custom-user --mqtt-password=custom-secret'
+          expected_auth='custom-user|custom-secret'
           expected_requests=0
           ;;
         delayed)
           expected_port=2883
-          expected_auth='--mqtt-user=sentinel-mqtt-user --mqtt-password=sentinel mqtt-secret & $! *'
+          expected_auth='sentinel-mqtt-user|sentinel mqtt-secret & $! *'
           expected_requests=6
           expected_waits='2.00 4.00 8.00 15.00 15.00'
           assert_log 'attempt 1 after 0.00s: service-unavailable. Retrying in 2.00s.'
           assert_log 'attempt 6 after 49.00s: ready.'
           ;;
       esac
-      if ! grep -Fq -- "mqtt run --mqtt-host=$expected_broker --mqtt-port=$expected_port $expected_auth" "$startup_calls"; then
+      if ! grep -Fq -- "mqtt run --mqtt-host=$expected_broker --mqtt-port=$expected_port" "$startup_calls"; then
         printf '%s\n' "$startup_scenario did not pass its resolved MQTT broker to the CLI" >&2
         exit 1
       fi
+      assert_equal "$expected_auth" "$(cat "$startup_case/mqtt-env")" "MQTT environment credentials"
+      if grep -Eq -- '--(mqtt-)?password=|--supervisor-token=' "$startup_calls"; then exit 1; fi
       if grep -Fq 'api login' "$startup_calls"; then
         printf '%s triggered login during MQTT discovery\n' "$startup_scenario" >&2
         exit 1

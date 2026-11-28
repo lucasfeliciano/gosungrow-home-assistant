@@ -167,7 +167,7 @@ When reporting a battery flow problem, capture the Live Flow display and the Dat
 
 ## Security and MQTT TLS
 
-Private runtime JSON uses mode `0600`, and dedicated state directories use `0700` on POSIX. Existing permissions are tightened before reuse. Permission failures stop the affected operation; shared ancestor directories and public dashboard assets retain their separate permissions.
+Private runtime JSON uses mode `0600`, and dedicated state directories use `0700` on POSIX. Existing permissions are tightened before reuse. Permission failures stop the affected operation; shared ancestor directories and public dashboard assets retain their separate permissions. The app passes passwords through environment inputs rather than process arguments. Environment credentials still require a trusted local execution environment.
 
 `GOSUNGROW_TRACE_HTTP` accepts `1`, `true`, `yes`, or `on` after trimming and case folding. All other values, including `0`, disable it. Enabled tracing contains transport metadata only, with no payloads, headers, or secrets. Existing logs and backups are not rewritten.
 

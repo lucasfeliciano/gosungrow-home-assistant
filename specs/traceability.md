@@ -208,4 +208,6 @@ GO-2026-5932 requires a specification amendment before replacing the legacy CLI 
 
 Isolated Home Assistant fixtures exercise REQ-REL-019 and REQ-ACC-109.
 
+Existing `addon/gosungrow/configuration_test.sh` verifies environment credential handoff without password arguments.
+
 `cmd/security_test.go` verifies traversable public asset directories.

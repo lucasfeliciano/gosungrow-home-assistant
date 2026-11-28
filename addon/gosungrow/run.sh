@@ -1,4 +1,5 @@
 #!/usr/bin/with-contenv bashio
+set +x
 set -euo pipefail
 umask 077
 
@@ -57,9 +58,7 @@ GoSungrow config write \
   --dashboard-enabled="$GOSUNGROW_DASHBOARD_ENABLED" \
   --dashboard-force-update="$GOSUNGROW_DASHBOARD_FORCE_UPDATE" \
   --host="$GOSUNGROW_HOST" \
-  --appkey="$GOSUNGROW_APPKEY" \
-  --user="$GOSUNGROW_USER" \
-  --password="$GOSUNGROW_PASSWORD" >/dev/null
+  --appkey="$GOSUNGROW_APPKEY" >/dev/null
 
 find "$(dirname "$GOSUNGROW_CONFIG")" -maxdepth 1 -type f -name '*.json' -size 0 -delete 2>/dev/null || true
 
@@ -122,8 +121,6 @@ run_mqtt_with_login_retry() {
     mqtt run
     "--mqtt-host=$GOSUNGROW_MQTT_HOST"
     "--mqtt-port=$GOSUNGROW_MQTT_PORT"
-    "--mqtt-user=$GOSUNGROW_MQTT_USER"
-    "--mqtt-password=$GOSUNGROW_MQTT_PASSWORD"
     "--dashboard-enabled=$GOSUNGROW_DASHBOARD_ENABLED"
     "--dashboard-force-update=$GOSUNGROW_DASHBOARD_FORCE_UPDATE"
   )
