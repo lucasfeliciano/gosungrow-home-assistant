@@ -20,9 +20,9 @@ Scope: Error taxonomy, retry eligibility, files, secrets, determinism, and compa
 
 ## Security and privacy
 
-- **REQ-XCUT-009** — User passwords, session tokens, generated symmetric keys, private keys, Supervisor tokens, and MQTT passwords MUST NOT appear in normal logs, specs, dashboard config, or diagnostics. Public protocol client identifiers and the RSA public key are intentionally specified in [isolarcloud-api.md](isolarcloud-api.md).
+- **REQ-XCUT-009** — User passwords, session tokens, generated symmetric keys, private keys, Supervisor tokens, and MQTT passwords MUST NOT appear in normal, debug, HTTP-trace, validation, or error output, specs, dashboard config, or diagnostics. Public protocol client identifiers and the RSA public key remain public.
 - **REQ-XCUT-010** — Any human-readable common request output MUST replace a non-empty token with `<redacted>` and leave an empty token empty.
-- **REQ-XCUT-011** — HTTP tracing is diagnostic-only and MUST be documented as potentially sensitive. Dashboard diagnostics are limited to IDs, metadata, state values, reasons, and counts.
+- **REQ-XCUT-011** — HTTP tracing MUST emit only endpoint identity, HTTP method/status, elapsed time, byte counts, and sanitized outcome categories. Request/response bodies, headers, query strings, credentials, tokens, and encryption material MUST NOT be emitted. Dashboard diagnostics remain limited to IDs, metadata, state values, reasons, and counts.
 - **REQ-XCUT-012** — Dashboard mutations require Home Assistant administrator status and fresh server-side optimistic verification. MQTT runtime selects are not a security boundary.
 
 ## Determinism and compatibility

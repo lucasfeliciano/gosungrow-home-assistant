@@ -198,9 +198,11 @@ The issue #15 battery layout review exercised 48 combinations: wide/compact layo
 
 | Security regression artifact | Requirements |
 |---|---|
+| `iSolarCloud/api/web_trace_test.go` | `REQ-XCUT-011`; `REQ-API-016`; `REQ-ACC-103`: trace Boolean enablement |
 | `iSolarCloud/api/GoStruct/output/file_test.go` | `REQ-XCUT-005`–`006`; `REQ-ACC-102`: private directory/file migration and public asset permissions |
 | `scripts/test_release_policy.py`, `scripts/release_policy.py` | `REQ-REL-007`, `017`–`018`; `REQ-ACC-107`–`108`: publication eligibility and fail-closed registry checks |
 | `cmd/private_config_test.go` | `REQ-XCUT-005`–`006`, `009`; `REQ-ACC-102`: actual CLI configuration read/write redaction and atomic replacement, private permissions, preserved environment credentials |
+| `iSolarCloud/AppService/login/auth_test.go` | `REQ-XCUT-011`; `REQ-ACC-103`: actual successful/malformed login response tracing excludes request passwords, response tokens and headers |
 
 GO-2026-5932 requires a specification amendment before replacing the legacy CLI framework/updater dependency. This is not a vulnerability waiver; CI publication remains blocked by the required both-architecture scanner checks.
 

@@ -27,7 +27,7 @@ The implementation MUST support this complete set of repository-specific environ
 | `GOSUNGROW_DEBUG` | Dashboard diagnostic mode is enabled after trim and case-fold only for `1`, `true`, `yes`, or `on`; app startup derives it from the `debug` option. |
 | `GOSUNGROW_DID` | Trimmed browser device identifier; absent/empty generates a cryptographically random 16-digit value for the request. |
 | `GOSUNGROW_LIMIT_OBJ` | Optional encrypted request limit. Absence uses endpoint behavior; `__EMPTY__` means an explicitly empty encrypted value; any other present string is encrypted verbatim. |
-| `GOSUNGROW_TRACE_HTTP` | Any non-empty value enables encrypted request/response HTTP trace output. It MUST NOT be enabled by default. |
+| `GOSUNGROW_TRACE_HTTP` | After trimming and case-folding, only `1`, `true`, `yes`, and `on` enable metadata-only HTTP tracing; every other value disables it. Disabled by default. |
 | `GOSUNGROW_TIMESTAMP_OFFSET_MS` | Optional signed base-10 milliseconds added to the request clock after the learned server offset. Whitespace is ignored around the value; absent, empty, or invalid values add zero. This is a diagnostic/compatibility override, not persisted server state. |
 | `SUPERVISOR_TOKEN` | Default Home Assistant Supervisor WebSocket token for managed dashboard installation; an explicit dashboard flag may override it. |
 

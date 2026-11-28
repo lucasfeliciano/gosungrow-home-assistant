@@ -149,6 +149,8 @@ Scope: Cross-subsystem executable examples
 
 - **REQ-ACC-102** — Fresh and existing token files, login-response caches, and configuration MUST receive restrictive modes under a permissive umask. Permission and atomic-write failures MUST prevent promotion and preserve valid prior destination content. Public assets MUST remain readable.
 
+- **REQ-ACC-103** — HTTP trace enablement MUST cover absent, empty, false-like, invalid, mixed-case, and truthy values. Sentinel secrets in bodies, headers, malformed responses, and errors MUST never appear in captured output.
+
 - **REQ-ACC-107** — Production publishing policy MUST reject PRs, branches, test branches, mismatched/unprotected tags, off-branch commits, existing version tags, failed registry checks, and validation failures. Only a matching protected validated release tag may publish.
 
 - **REQ-ACC-108** — Both architectures MUST build with the approved toolchain/dependencies and digest-pinned bases; vulnerability checks MUST pass and scanner failure MUST block publication.

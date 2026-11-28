@@ -224,6 +224,7 @@ func (w *Web) Get(endpoint EndPoint) EndPoint {
 }
 
 func (w *Web) getApi(endpoint EndPoint) ([]byte, error) {
+	started := time.Now()
 	for range Only.Once {
 		request := endpoint.RequestRef()
 
@@ -426,16 +427,8 @@ func (w *Web) getApi(endpoint EndPoint) ([]byte, error) {
 		if decErr == nil && json.Valid(decrypted) {
 			w.Body = decrypted
 		}
-		if os.Getenv("GOSUNGROW_TRACE_HTTP") != "" {
-			requestDump, _ := json.Marshal(reqData)
-			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] POST %s\n", postUrl)
-			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] req=%s\n", string(requestDump))
-			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] respRaw=%s\n", string(rawBody))
-			if decErr != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "[TRACE] decryptErr=%v\n", decErr)
-			} else {
-				_, _ = fmt.Fprintf(os.Stderr, "[TRACE] respDec=%s\n", string(decrypted))
-			}
+		if httpTraceEnabled(os.Getenv("GOSUNGROW_TRACE_HTTP")) {
+			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] endpoint=%s method=POST status=%d elapsed_ms=%d response_bytes=%d outcome=response_received\n", endpoint.GetName().String(), w.httpResponse.StatusCode, time.Since(started).Milliseconds(), len(rawBody))
 		}
 
 		if w.isExpiredRequestResponse(rawBody, w.Body) {
@@ -583,4 +576,12 @@ func (w *Web) PointCacheRead(endpoint EndPoint) ([]byte, error) {
 func (w *Web) PointCacheWrite(endpoint EndPoint, data []byte) error {
 	fn := filepath.Join(w.cacheDir, endpoint.CacheFilename())
 	return output.PlainFileWrite(fn, data, output.DefaultFileMode)
+}
+
+func httpTraceEnabled(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
