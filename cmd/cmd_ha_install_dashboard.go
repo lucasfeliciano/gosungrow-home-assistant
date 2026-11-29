@@ -250,9 +250,12 @@ type haWSResponse struct {
 }
 
 type haWSClient struct {
-	conn   *websocket.Conn
-	nextID int64
-	cancel context.CancelFunc
+	conn             *websocket.Conn
+	resourceURLs     map[string]bool
+	resourceHashes   map[string]bool
+	resourceConflict bool
+	nextID           int64
+	cancel           context.CancelFunc
 }
 
 func (c *CmdHa) newInstallDashboardCommand() *cobra.Command {
@@ -523,7 +526,7 @@ func reconcileManagedDashboardWithAssetRoots(parent context.Context, targets []h
 	}
 	assetCommitted := false
 	defer func() {
-		if assetCommitted {
+		if assetCommitted || client.resourceConflict {
 			return
 		}
 		if state != nil && strings.EqualFold(state.AssetHash, assetHash) {
@@ -560,6 +563,7 @@ func reconcileManagedDashboardWithAssetRoots(parent context.Context, targets []h
 
 	var resourceChange *dashboardResourceChange
 	if activationErr == nil {
+		client.setResourceProof(resourceURL, assetHash, state)
 		resourceChange, activationErr = client.ActivateManagedResource(ctx, resourceURL)
 		if resourceChange != nil {
 			diagnostics.ResourceAction = resourceChange.Action
@@ -572,7 +576,7 @@ func reconcileManagedDashboardWithAssetRoots(parent context.Context, targets []h
 	existingWorking := exists && managedByState && currentConfig != nil
 	if activationErr != nil {
 		if resourceChange != nil {
-			if rollbackErr := client.RestoreManagedResources(ctx, resourceChange.Before); rollbackErr != nil {
+			if rollbackErr := client.RestoreManagedResources(ctx, resourceChange); rollbackErr != nil {
 				diagnostics.RollbackResult = "failed: " + rollbackErr.Error()
 				return fmt.Errorf("activate dashboard asset: %w; resource rollback failed: %v", activationErr, rollbackErr)
 			}
@@ -634,6 +638,10 @@ func reconcileManagedDashboardWithAssetRoots(parent context.Context, targets []h
 				diagnostics.DashboardSaved = false
 				diagnostics.DashboardSaveReason = "saved dashboard changed or could not be rechecked"
 				diagnostics.RollbackResult = "saved dashboard preserved"
+				if rollbackErr := client.RestoreManagedResources(ctx, resourceChange); rollbackErr != nil {
+					diagnostics.RollbackResult = "resource rollback conflict; saved dashboard preserved"
+					return fmt.Errorf("%w; resource rollback incomplete: %v", err, rollbackErr)
+				}
 				return err
 			}
 		}
@@ -651,12 +659,6 @@ func reconcileManagedDashboardWithAssetRoots(parent context.Context, targets []h
 			err = fmt.Errorf("saved dashboard hash mismatch: got %s want %s", verifiedHash, desiredHash)
 		}
 		return rollbackDashboardInstall(ctx, client, opts.DashboardURLPath, dashboardCreated, currentConfig, resourceChange, err, &diagnostics)
-	}
-
-	if resourceChange != nil && diagnostics.DashboardMode == dashboardAssetModeEnhanced {
-		if err := client.RemoveDuplicateManagedResources(ctx, resourceChange.Canonical.ID); err != nil {
-			return rollbackDashboardInstall(ctx, client, opts.DashboardURLPath, dashboardCreated, currentConfig, resourceChange, fmt.Errorf("clean duplicate managed resources: %w", err), &diagnostics)
-		}
 	}
 
 	previousAssetURL, previousAssetHash := previousDashboardAsset(state, resourceURL, assetHash, diagnostics.DashboardMode)
@@ -681,10 +683,24 @@ func reconcileManagedDashboardWithAssetRoots(parent context.Context, targets []h
 	}); err != nil {
 		return rollbackDashboardInstall(ctx, client, opts.DashboardURLPath, dashboardCreated, currentConfig, resourceChange, fmt.Errorf("persist managed dashboard state: %w", err), &diagnostics)
 	}
+	assetCommitted = true
+	if resourceChange != nil && diagnostics.DashboardMode == dashboardAssetModeEnhanced {
+		if err := client.RemoveDuplicateManagedResources(ctx, resourceChange.Canonical); err != nil {
+			diagnostics.CleanupResult = "failed: " + err.Error()
+			printDashboardInstallDiagnostics(diagnostics)
+			return nil
+		}
+	}
+
 	diagnostics.AssetPhase = "committed"
 	diagnostics.RollbackResult = dashboardDiagnosticDefault(diagnostics.RollbackResult, "not required")
-	if err := cleanupDashboardAssetFiles(assetRoots, activeHash, previousAssetHash); err != nil {
+	resources, err := client.ListResources(ctx)
+	if err == nil {
+		err = cleanupDashboardAssetFiles(assetRoots, resources, activeHash, previousAssetHash)
+	}
+	if err != nil {
 		diagnostics.CleanupResult = "failed: " + err.Error()
+		printDashboardInstallDiagnostics(diagnostics)
 		return err
 	}
 	diagnostics.CleanupResult = "complete"
@@ -724,7 +740,7 @@ func rollbackDashboardInstall(ctx context.Context, client *haWSClient, urlPath s
 		}
 	}
 	if resourceChange != nil {
-		if err := client.RestoreManagedResources(ctx, resourceChange.Before); err != nil {
+		if err := client.RestoreManagedResources(ctx, resourceChange); err != nil {
 			rollbackErrors = append(rollbackErrors, "resource restore: "+err.Error())
 		}
 	}
@@ -966,6 +982,12 @@ func installDashboardCardAsset(assetDir string, assetRoots []string) (string, st
 			continue
 		}
 
+		// Public directories must remain traversable even under the wrapper's private umask.
+		for _, publicDir := range []string{filepath.Join(dir, "www"), targetDir} {
+			if err := os.Chmod(publicDir, 0755); err != nil {
+				return "", "", err
+			}
+		}
 		targetPath := filepath.Join(targetDir, fileName)
 		if err := gosungrowoutput.PlainFileWrite(targetPath, data, 0644); err != nil {
 			lastErr = err
@@ -1836,52 +1858,24 @@ func (c *haWSClient) UpdateResource(_ context.Context, resourceID any, url strin
 	}, nil)
 }
 
-func (c *haWSClient) EnsureResource(ctx context.Context, url string, resourceType string) error {
+func (c *haWSClient) EnsureResource(ctx context.Context, url string, resType string) error {
 	resources, err := c.ListResources(ctx)
 	if err != nil {
 		return err
 	}
-
-	targetBase := resourceURLBase(url)
-	isManagedDashboardCard := matchesManagedDashboardCardResource(url)
 	for _, resource := range resources {
-		resourceBase := resourceURLBase(resource.URL)
-		if resourceBase != targetBase && !(isManagedDashboardCard && matchesManagedDashboardCardResource(resource.URL)) {
+		if resource.URL != url {
 			continue
 		}
-		existingType := strings.TrimSpace(resource.ResourceType)
-		if existingType == "" {
-			existingType = strings.TrimSpace(resource.ResType)
-		}
-		if resource.URL == url && existingType == resourceType {
+		if resourceType(resource) == resType {
 			return nil
 		}
-		return c.UpdateResource(ctx, resource.ID, url, resourceType)
+		if err := c.verifyResource(ctx, resource); err != nil {
+			return err
+		}
+		return c.UpdateResource(ctx, resource.ID, url, resType)
 	}
-
-	return c.CreateResource(ctx, url, resourceType)
-}
-
-func resourceURLBase(url string) string {
-	if strings.HasPrefix(url, "data:text/javascript;base64,") {
-		return "data:text/javascript;base64,"
-	}
-	if idx := strings.IndexAny(url, "?#"); idx >= 0 {
-		return url[:idx]
-	}
-	return url
-}
-
-func matchesManagedDashboardCardResource(url string) bool {
-	base := resourceURLBase(strings.TrimSpace(url))
-	if base == "data:text/javascript;base64," {
-		return true
-	}
-	lower := strings.ToLower(base)
-	if index := strings.LastIndex(lower, "/"); index >= 0 {
-		lower = lower[index+1:]
-	}
-	return lower == dashboardCardSourceFile || managedDashboardBundlePattern.MatchString(lower)
+	return c.CreateResource(ctx, url, resType)
 }
 
 func (c *haWSClient) CreateDashboard(_ context.Context, opts haDashboardInstallOptions) error {

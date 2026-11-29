@@ -145,6 +145,9 @@ func (w *Web) Get(endpoint EndPoint) EndPoint {
 
 		if isCached {
 			w.Body, w.Error = w.WebCacheRead(endpoint)
+			if errors.Is(w.Error, output.ErrPrivatePermissions) {
+				break
+			}
 			if w.Error != nil {
 				_ = w.WebCacheRemove(endpoint)
 				isCached = false
@@ -221,6 +224,7 @@ func (w *Web) Get(endpoint EndPoint) EndPoint {
 }
 
 func (w *Web) getApi(endpoint EndPoint) ([]byte, error) {
+	started := time.Now()
 	for range Only.Once {
 		request := endpoint.RequestRef()
 
@@ -423,16 +427,8 @@ func (w *Web) getApi(endpoint EndPoint) ([]byte, error) {
 		if decErr == nil && json.Valid(decrypted) {
 			w.Body = decrypted
 		}
-		if os.Getenv("GOSUNGROW_TRACE_HTTP") != "" {
-			requestDump, _ := json.Marshal(reqData)
-			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] POST %s\n", postUrl)
-			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] req=%s\n", string(requestDump))
-			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] respRaw=%s\n", string(rawBody))
-			if decErr != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "[TRACE] decryptErr=%v\n", decErr)
-			} else {
-				_, _ = fmt.Fprintf(os.Stderr, "[TRACE] respDec=%s\n", string(decrypted))
-			}
+		if httpTraceEnabled(os.Getenv("GOSUNGROW_TRACE_HTTP")) {
+			_, _ = fmt.Fprintf(os.Stderr, "[TRACE] endpoint=%s method=POST status=%d elapsed_ms=%d response_bytes=%d outcome=response_received\n", endpoint.GetName().String(), w.httpResponse.StatusCode, time.Since(started).Milliseconds(), len(rawBody))
 		}
 
 		if w.isExpiredRequestResponse(rawBody, w.Body) {
@@ -455,28 +451,11 @@ func (w *Web) SetCacheDir(basedir string) error {
 	for range Only.Once {
 		w.cacheDir = filepath.Join(basedir)
 
-		p := cmdPath.NewPath(basedir)
-		if p.DirExists() {
-			break
+		w.Error = output.EnsurePrivateParents(basedir)
+		if w.Error == nil {
+			w.Error = os.Chmod(basedir, 0700)
 		}
 
-		w.Error = p.MkdirAll()
-		if w.Error != nil {
-			break
-		}
-
-		// _, w.Error = os.Stat(w.cacheDir)
-		// if w.Error != nil {
-		// 	if os.IsNotExist(w.Error) {
-		// 		w.Error = nil
-		// 	}
-		// 	break
-		// }
-		//
-		// w.Error = os.MkdirAll(w.cacheDir, 0700)
-		// if w.Error != nil {
-		// 	break
-		// }
 	}
 
 	return w.Error
@@ -597,4 +576,12 @@ func (w *Web) PointCacheRead(endpoint EndPoint) ([]byte, error) {
 func (w *Web) PointCacheWrite(endpoint EndPoint, data []byte) error {
 	fn := filepath.Join(w.cacheDir, endpoint.CacheFilename())
 	return output.PlainFileWrite(fn, data, output.DefaultFileMode)
+}
+
+func httpTraceEnabled(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }

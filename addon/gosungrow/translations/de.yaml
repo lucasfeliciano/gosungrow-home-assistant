@@ -12,6 +12,12 @@ configuration:
   mqtt_port:
     name: MQTT-Port
     description: MQTT-Broker-Port.
+  mqtt_tls:
+    name: MQTT TLS
+    description: MQTT-Verbindung prüfen und verschlüsseln. TLS-Port explizit einstellen.
+  mqtt_ca_file:
+    name: MQTT-CA-Datei
+    description: Optionaler PEM-CA-Pfad für eine private Broker-CA. Erfordert MQTT TLS.
   mqtt_username:
     name: MQTT-Benutzername
     description: Optionaler MQTT-Benutzername. Leer lassen, um die Zugangsdaten des Home Assistant MQTT-Dienstes zu verwenden.

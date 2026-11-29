@@ -81,14 +81,19 @@ func init() {
 
 func validateRuntimeDashboardConfiguration() {
 	root := cmds.Unify.GetCmd()
+	// GoUnify attaches its configuration commands during Execute.
+	installPrivateConfigCommands(root)
 	initialize := root.PersistentPreRunE
 	explicit := make(map[string]string)
-	for _, name := range []string{"dashboard-enabled", "dashboard-force-update"} {
+	for _, name := range []string{"dashboard-enabled", "dashboard-force-update", "mqtt-tls"} {
 		if flag := root.PersistentFlags().Lookup(name); flag != nil && flag.Changed {
 			explicit[name] = flag.Value.String()
 		}
 	}
 	root.PersistentPreRunE = func(command *cobra.Command, args []string) error {
+		if err := preparePrivateConfiguration(command); err != nil {
+			return err
+		}
 		if initialize != nil {
 			if err := initialize(command, args); err != nil {
 				return err
@@ -97,7 +102,7 @@ func validateRuntimeDashboardConfiguration() {
 		for _, setting := range []struct {
 			name  string
 			value *bool
-		}{{"dashboard-enabled", &cmds.Mqtt.DashboardEnabled}, {"dashboard-force-update", &cmds.Mqtt.DashboardForceUpdate}} {
+		}{{"mqtt-tls", &cmds.Mqtt.TLS}, {"dashboard-enabled", &cmds.Mqtt.DashboardEnabled}, {"dashboard-force-update", &cmds.Mqtt.DashboardForceUpdate}} {
 			raw, set := explicit[setting.name]
 			if !set {
 				raw = fmt.Sprint(cmds.Unify.GetViper().Get(setting.name))

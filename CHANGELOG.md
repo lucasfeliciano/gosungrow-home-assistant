@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add verified MQTT TLS and private CA configuration while preserving TCP defaults.
+- Protect secret files, remove app password arguments, and restrict HTTP tracing to metadata.
+- Preserve uncertain dashboard resources and concurrent edits during rollback.
+- Restrict publishing to protected release tags, pin base images, scan dependencies, and isolate test fixtures.
+- Upgrade the Go toolchain and compatible vulnerable dependencies. Release remains blocked by GoUnify’s legacy OpenPGP dependency.
+
 ## 3.3.15
 
 - Add a sanitized iSolarCloud HTTP 403 record with the exact request, gateway, operation, and session origin during startup and live sync (#37).

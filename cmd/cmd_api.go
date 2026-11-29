@@ -23,7 +23,7 @@ const (
 
 type loginAttempt = iSolarCloud.LoginAttempt
 
-var apiWriteConfig = func() error { return cmds.Unify.WriteConfig() }
+var apiWriteConfig = writePrivateConfiguration
 
 //goland:noinspection GoNameStartsWithPackageName
 type CmdApi struct {

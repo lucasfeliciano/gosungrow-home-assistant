@@ -25,6 +25,7 @@ import (
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/AppService/queryDeviceList"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/WebAppService/getDevicePointAttrs"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api"
+	gosungrowoutput "github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api/GoStruct/output"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api/GoStruct/valueTypes"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -93,6 +94,8 @@ type CmdMqtt struct {
 	Password             string
 	Host                 string
 	Port                 string
+	TLS                  bool
+	CAFile               string
 	DashboardEnabled     bool
 	DashboardForceUpdate bool
 	dashboardTargets     []haDashboardTarget
@@ -238,6 +241,10 @@ func (c *CmdMqtt) AttachFlags(cmd *cobra.Command, viper *viper.Viper) {
 		viper.SetDefault(flagMqttHost, "")
 		cmd.PersistentFlags().StringVarP(&c.Port, flagMqttPort, "", "", "HASSIO: mqtt port.")
 		viper.SetDefault(flagMqttPort, "")
+		cmd.PersistentFlags().BoolVar(&c.TLS, "mqtt-tls", false, "Enable verified MQTT TLS.")
+		cmd.PersistentFlags().StringVar(&c.CAFile, "mqtt-ca-file", "", "Additional MQTT CA PEM file.")
+		viper.SetDefault("mqtt-tls", false)
+		viper.SetDefault("mqtt-ca-file", "")
 		cmd.PersistentFlags().BoolVar(&c.DashboardEnabled, "dashboard-enabled", false, "Enable managed dashboard reconciliation and availability observation.")
 		cmd.PersistentFlags().BoolVar(&c.DashboardForceUpdate, "dashboard-force-update", false, "Permit replacement of externally modified managed dashboards.")
 		viper.SetDefault("dashboard-enabled", false)
@@ -253,6 +260,7 @@ func (c *CmdMqtt) startMQTT(connect func(*cmdHassio.Mqtt) error) error {
 	for range Only.Once {
 		c.log.Info("Connecting to MQTT HASSIO Service...\n")
 		c.Client = cmdHassio.New(cmdHassio.Mqtt{
+			TLS: c.TLS, CAFile: c.CAFile,
 			ClientId:     DefaultServiceName,
 			EntityPrefix: DefaultServiceName,
 			Username:     c.Username,
@@ -1177,7 +1185,7 @@ func (c *CmdMqtt) GetEndPoints() error {
 	for range Only.Once {
 		fn := filepath.Join(cmds.ConfigDir, "mqtt_endpoints.json")
 		if _, err := os.Stat(fn); errors.Is(err, os.ErrNotExist) {
-			c.Error = os.WriteFile(fn, []byte(DefaultMqttFile), 0644)
+			c.Error = gosungrowoutput.PlainFileWrite(fn, []byte(DefaultMqttFile), 0600)
 			if c.Error != nil {
 				break
 			}
@@ -1186,7 +1194,7 @@ func (c *CmdMqtt) GetEndPoints() error {
 			break
 		}
 
-		raw, err := os.ReadFile(fn)
+		raw, err := gosungrowoutput.PlainFileRead(fn)
 		if err != nil {
 			c.Error = err
 			break
@@ -1207,7 +1215,7 @@ func (c *CmdMqtt) GetEndPoints() error {
 				break
 			}
 			updated = append(updated, '\n')
-			c.Error = os.WriteFile(fn, updated, 0644)
+			c.Error = gosungrowoutput.PlainFileWrite(fn, updated, 0600)
 			if c.Error != nil {
 				break
 			}

@@ -10,8 +10,8 @@ Scope: Binary/container build, Home Assistant manifest, validation, and publishi
 - **REQ-REL-003** — Runtime image MUST contain CA certificates, timezone data, the binary, `/run.sh`, and dashboard assets. It MUST set `HOME=/data`, `GOSUNGROW_CONFIG=/data/.GoSungrow/config.json`, asset directory `/opt/gosungrow/assets`, and working directory `/data`.
 - **REQ-REL-004** — Home Assistant manifest MUST use slug `gosungrow`, automatic boot, service startup, no init, Home Assistant API access, Supervisor API access with role `default` and no broader role, optional MQTT service dependency, writable Home Assistant config mapping, and architectures `aarch64` and `amd64`.
 - **REQ-REL-005** — App package version MUST start with the binary version. CI MUST validate this before publishing.
-- **REQ-REL-006** — Validation MUST run spec checks, build the binary, run all Go tests including dashboard resource lifecycle boundaries, run dashboard-card JavaScript and browser integration tests, validate shell syntax, and smoke-build the amd64 app image. CI uses Node.js 22 for frontend tests.
-- **REQ-REL-007** — Pushes to main/master/test branches, version tags, and relevant pull requests MUST validate. Non-PR successful validation publishes per-architecture images to GHCR with the manifest version; main/master and tags additionally receive `latest`.
+- **REQ-REL-006** — Validation MUST run spec checks, build the binary, run all Go tests including dashboard resource lifecycle boundaries, run dashboard-card JavaScript and browser integration tests, validate shell syntax, and smoke-build the amd64 app image. CI uses Node.js 22 for frontend tests. Validation MUST include vulnerability scans and deterministic publishing-policy tests.
+- **REQ-REL-007** — Main/master, develop, test branches, version tags, and relevant pull requests MUST validate. Branch and PR events MUST NOT publish production images. Production publishing MUST require successful validation, a protected `v<app-version>` tag exactly matching the manifest version, and a tagged commit reachable from main/master.
 - **REQ-REL-008** — Repository manifest name is `GoSungrow Apps` and points to this repository. Public image naming MUST remain `ghcr.io/<owner>/gosungrow-addon-{arch}`.
 - **REQ-REL-009** — Specification, assistant skill, contributor contract, engineering-documentation, validation-script, and dashboard-card test changes MUST trigger validation.
 - **REQ-REL-010** — Pull-request validation MUST reject normative-spec changes without derived artifacts and product implementation changes without normative-spec changes. Explicit `spec-docs-only` and `behavior-neutral` labels MAY waive the corresponding side only after reviewer confirmation that behavior does not change.
@@ -21,6 +21,14 @@ Scope: Binary/container build, Home Assistant manifest, validation, and publishi
 
 - **REQ-REL-014** — Before promoting the plant-tree fallback under REQ-MQTT-027 to stable, verify REQ-ACC-093 on the affected Home Assistant installation. Record the app version, architecture, sanitized tree denial, and evidence that fresh MQTT-backed values reach Home Assistant. A `develop` build MAY be published for this verification after normal CI passes.
 - **REQ-REL-015** — Before promoting the dashboard target discovery fallback under REQ-API-037 and REQ-DASH-043–045 to stable, verify REQ-ACC-098 on an affected Home Assistant installation.
+
+- **REQ-REL-016** — Module/toolchain declarations, CI, and containers MUST use the Go 1.27 release line with build toolchain `1.27.4`. Builder/runtime images MUST use maintained bases pinned by immutable digest. Image families MUST be retained; unsupported bases MUST move to their newest supported stable release.
+
+- **REQ-REL-017** — Gorilla WebSocket MUST be pinned to `v1.5.4-0.20240701034025-d67f41855da4` to address GO-2026-6278. A pinned govulncheck MUST scan both supported Linux architectures. Scan failure or reachable findings MUST block publication. Compatible dependency fixes MAY be included; unresolved findings requiring behavior changes MUST return for a specification amendment.
+
+- **REQ-REL-018** — Version image tags MUST NOT be overwritten. Production publishing MUST be serialized and check both architecture tags before any push; an existing tag or inability to establish registry status MUST fail publication. Latest tags MUST be published only after both version images succeed and MUST reference those exact digests. Release output MUST record commit and image digests.
+
+- **REQ-REL-019** — Home Assistant fixture, onboarding, proxy, and broker published host ports MUST bind loopback. Container-only communication MUST use isolated fixture networks. Fixture passwords MUST be generated cryptographically per run with at least 128 bits of entropy. Credentials/tokens MUST remain in private temporary files, be omitted from logs, and be cleaned on success or failure.
 
 ## Prohibited behavior
 

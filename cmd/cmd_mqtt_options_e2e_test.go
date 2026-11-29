@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
@@ -364,7 +366,7 @@ func (ha *selectSmokeAPI) onboard(t *testing.T) {
 		AuthCode string `json:"auth_code"`
 	}
 	ha.postJSON(t, "/api/onboarding/users", map[string]string{
-		"name": "GoSungrow CI", "username": "gosungrow-ci", "password": "gosungrow-ci-password", "client_id": clientID, "language": "en",
+		"name": "GoSungrow CI", "username": "gosungrow-ci", "password": fixturePassword(t), "client_id": clientID, "language": "en",
 	}, &user)
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {user.AuthCode}, "client_id": {clientID}}
 	var tokens struct {
@@ -442,4 +444,13 @@ func (ha *selectSmokeAPI) post(t *testing.T, path, contentType string, body io.R
 			t.Fatalf("decode Home Assistant POST %s: %v", path, err)
 		}
 	}
+}
+
+func fixturePassword(t *testing.T) string {
+	t.Helper()
+	bytes := make([]byte, 32)
+	if _, err := rand.Read(bytes); err != nil {
+		t.Fatal("generate fixture password")
+	}
+	return hex.EncodeToString(bytes)
 }

@@ -1,5 +1,7 @@
 #!/usr/bin/with-contenv bashio
+set +x
 set -euo pipefail
+umask 077
 
 readonly DEFAULT_HOST="https://augateway.isolarcloud.com"
 readonly DEFAULT_APPKEY="B0455FBE7AA0328DB57B59AA729F05D8"
@@ -43,6 +45,8 @@ export GOSUNGROW_APPKEY="$DEFAULT_APPKEY"
 export GOSUNGROW_MQTT_HOST
 export GOSUNGROW_MQTT_PORT
 export GOSUNGROW_MQTT_USER
+export GOSUNGROW_MQTT_TLS
+export GOSUNGROW_MQTT_CA_FILE
 export GOSUNGROW_MQTT_PASSWORD
 export GOSUNGROW_DEBUG
 export GOSUNGROW_ASSET_DIR="${GOSUNGROW_ASSET_DIR:-/opt/gosungrow/assets}"
@@ -57,8 +61,8 @@ GoSungrow config write \
   --dashboard-force-update="$GOSUNGROW_DASHBOARD_FORCE_UPDATE" \
   --host="$GOSUNGROW_HOST" \
   --appkey="$GOSUNGROW_APPKEY" \
-  --user="$GOSUNGROW_USER" \
-  --password="$GOSUNGROW_PASSWORD" >/dev/null
+  --mqtt-tls="$GOSUNGROW_MQTT_TLS" \
+  --mqtt-ca-file="$GOSUNGROW_MQTT_CA_FILE" >/dev/null
 
 find "$(dirname "$GOSUNGROW_CONFIG")" -maxdepth 1 -type f -name '*.json' -size 0 -delete 2>/dev/null || true
 
@@ -121,8 +125,8 @@ run_mqtt_with_login_retry() {
     mqtt run
     "--mqtt-host=$GOSUNGROW_MQTT_HOST"
     "--mqtt-port=$GOSUNGROW_MQTT_PORT"
-    "--mqtt-user=$GOSUNGROW_MQTT_USER"
-    "--mqtt-password=$GOSUNGROW_MQTT_PASSWORD"
+    "--mqtt-tls=$GOSUNGROW_MQTT_TLS"
+    "--mqtt-ca-file=$GOSUNGROW_MQTT_CA_FILE"
     "--dashboard-enabled=$GOSUNGROW_DASHBOARD_ENABLED"
     "--dashboard-force-update=$GOSUNGROW_DASHBOARD_FORCE_UPDATE"
   )

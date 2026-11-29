@@ -112,3 +112,19 @@ Automatic node totals require every directional operand to be valid and have com
 The direction text uses the solar-to-battery and battery-to-home flows independently of the selected battery reading. It shows Charging, Discharging, Idle, Balanced flows, or Direction unavailable. Matching route values are hidden when the other battery route is available and inactive; distinct active route values remain visible in the wide layout. Compact layouts retain battery information while omitting route labels.
 
 When reporting a battery flow problem, capture the Live Flow display and the Data Sources selections for Battery power, Solar to battery power, and Battery to home power together. Include each selected entity ID, its current value and unit, whether it is automatic or manual, and the displayed battery value and direction. Use Home Assistant entity details to capture live values; avoid sharing credentials or tokens.
+
+## Security and MQTT TLS
+
+MQTT keeps its existing TCP default. To enable verified encryption, set `mqtt_tls: true` and explicitly select your broker's TLS port (commonly `mqtt_port: 8883`). Set `mqtt_ca_file` to a readable PEM CA file for a private CA; otherwise leave it empty to use system roots. Certificates must be valid for the configured broker hostname or IP. There is no insecure mode or plaintext fallback. These settings apply to custom and Supervisor-discovered brokers.
+
+Standalone equivalents are `--mqtt-tls`, `--mqtt-ca-file`, `GOSUNGROW_MQTT_TLS`, and `GOSUNGROW_MQTT_CA_FILE`. Precedence is explicit flags, environment, persisted configuration, then defaults. A CA file requires TLS. The app explicitly passes its choices so saved settings cannot override them.
+
+Private runtime JSON uses mode `0600`, and dedicated state directories use `0700` on POSIX. Existing permissions are tightened before reuse. Permission failures stop the affected operation; shared ancestor directories and public dashboard assets retain their separate permissions. The app passes passwords through environment inputs rather than process arguments. Environment credentials still require a trusted local execution environment.
+
+`GOSUNGROW_TRACE_HTTP` accepts `1`, `true`, `yes`, or `on` after trimming and case folding. All other values, including `0`, disable it. Enabled tracing contains transport metadata only, with no payloads, headers, or secrets. Existing logs and backups are not rewritten.
+
+Dashboard migration requires exact URL/hash ownership evidence. Unknown inline resources are retained, including old GoSungrow modules whose ownership cannot be proved. Review retained resources manually if they conflict with the active module. Rollback preserves concurrent resource changes and retains prior/staged bundles when it cannot safely reverse its own mutations.
+
+The app retains Home Assistant API/Supervisor access and writable configuration mapping for dashboard management. Disabling dashboard installation does not revoke those permissions.
+
+Production images publish only from protected `v<app-version>` tags reachable from main/master, after all validation passes. Configure release-tag protection before releasing. Branch builds do not publish. Existing version image tags stop publication; select a new version instead of retagging a release. Latest tags are updated only after both architecture versions succeed, using their recorded digests. A remaining reachable OpenPGP dependency finding currently blocks release until the CLI framework dependency is remediated.

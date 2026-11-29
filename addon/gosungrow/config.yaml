@@ -26,6 +26,8 @@ options:
   gosungrow_host: ""
   mqtt_host: ""
   mqtt_port: 1883
+  mqtt_tls: false
+  mqtt_ca_file: ""
   mqtt_username: ""
   mqtt_password: ""
   install_dashboard: true
@@ -38,6 +40,8 @@ schema:
   gosungrow_host: str
   mqtt_host: str
   mqtt_port: port
+  mqtt_tls: bool
+  mqtt_ca_file: str
   mqtt_username: str
   mqtt_password: password
   install_dashboard: bool

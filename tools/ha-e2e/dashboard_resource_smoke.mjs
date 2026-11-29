@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
@@ -36,7 +37,7 @@ async function request(path, { token, body, form } = {}) {
   }
   const response = await fetch(`${baseURL}${path}`, { method: "POST", headers, body: requestBody });
   const text = await response.text();
-  if (!response.ok) throw new Error(`${path} returned ${response.status}: ${text.slice(0, 500)}`);
+  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return text ? JSON.parse(text) : {};
 }
 
@@ -47,7 +48,7 @@ async function finishOnboarding() {
     throw new Error("The disposable Home Assistant fixture unexpectedly already contains a user");
   }
   const user = await request("/api/onboarding/users", {
-    body: { name: "GoSungrow CI", username: "gosungrow-ci", password: "gosungrow-ci-password", client_id: clientID, language: "en" },
+    body: { name: "GoSungrow CI", username: "gosungrow-ci", password: randomBytes(32).toString("hex"), client_id: clientID, language: "en" },
   });
   const tokens = await request("/auth/token", {
     form: { grant_type: "authorization_code", code: user.auth_code, client_id: clientID },
@@ -73,7 +74,7 @@ async function websocketClient(token) {
       const message = JSON.parse(event.data);
       if (message.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: token }));
       else if (message.type === "auth_ok") resolve();
-      else if (message.type === "auth_invalid") reject(new Error(`Home Assistant websocket auth failed: ${message.message}`));
+      else if (message.type === "auth_invalid") reject(new Error(`Home Assistant websocket auth failed: authentication rejected`));
     });
   });
   socket.addEventListener("message", (event) => {

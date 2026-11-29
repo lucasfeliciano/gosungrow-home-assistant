@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 if [ -n "${HA_E2E_FIXTURE_PARENT:-${RUNNER_TEMP:-}}" ]; then
@@ -29,8 +30,8 @@ wait_for_core() {
 cleanup() {
   local test_status=$?
   set +e
-  docker logs "$container" 2>/dev/null || true
   docker rm -f "$container" >/dev/null 2>&1 || true
+  docker network rm "$container" >/dev/null 2>&1 || true
   # Home Assistant runs as root and can leave root-owned files in the bind
   # mount. Remove its contents from a short-lived root container before the
   # unprivileged CI runner removes the now-empty fixture directory.
@@ -50,8 +51,9 @@ asset_hash="$(sha256sum "$asset" | awk '{print $1}')"
 asset_name="gosungrow-dashboard-cards.${asset_hash:0:12}.js"
 resource_url="/local/gosungrow/$asset_name"
 
-docker run -d --name "$container" \
-  -p "${host_port}:8123" \
+docker network create "$container" >/dev/null
+docker run -d --name "$container" --network "$container" \
+  -p "127.0.0.1:${host_port}:8123" \
   -v "$fixture:/config" \
   "$core_image"
 

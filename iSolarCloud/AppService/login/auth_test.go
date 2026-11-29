@@ -138,3 +138,47 @@ func TestReadTokenFileCorruptIsNotFatal(t *testing.T) {
 		t.Fatalf("expected corrupt token file to be removed, stat error: %v", err)
 	}
 }
+
+func TestHTTPTraceOmitsLoginSecrets(t *testing.T) {
+	for _, body := range []string{
+		`{"req_serial_num":"synthetic","result_code":"1","result_msg":"success","result_data":{"token":"sentinel-session-token","login_state":"1"}}`,
+		`{"token":"sentinel-session-token",broken`,
+	} {
+		t.Run(fmt.Sprint(len(body)), func(t *testing.T) {
+			t.Setenv("GOSUNGROW_TRACE_HTTP", "TRUE")
+			dir := t.TempDir()
+			captured, err := os.CreateTemp(dir, "trace-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := os.Stderr
+			os.Stderr = captured
+			t.Cleanup(func() { os.Stderr = old; captured.Close() })
+			root := api.Web{}
+			if err := root.SetUrl("https://gateway.isolarcloud.eu"); err != nil {
+				t.Fatal(err)
+			}
+			if err := root.SetCacheDir(dir); err != nil {
+				t.Fatal(err)
+			}
+			root = root.WithTransport(authTransport(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Header: http.Header{"Set-Cookie": []string{"sentinel-cookie"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}))
+			endpoint := Init(root)
+			_ = endpoint.Authenticate(&SunGrowAuth{AppKey: "synthetic-key", UserAccount: "synthetic", UserPassword: "sentinel-password", Force: true, TokenPath: func() string { return filepath.Join(dir, "token.json") }})
+			os.Stderr = old
+			trace, err := os.ReadFile(captured.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(trace), "[TRACE]") {
+				t.Fatal("trace was not exercised")
+			}
+			for _, secret := range []string{"sentinel-password", "sentinel-session-token", "sentinel-cookie", body} {
+				if strings.Contains(string(trace), secret) {
+					t.Fatal("HTTP trace leaked request, response, or header material")
+				}
+			}
+		})
+	}
+}

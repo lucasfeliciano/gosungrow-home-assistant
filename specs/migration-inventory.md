@@ -22,7 +22,7 @@ Every tracked runtime surface was reviewed. Normative destinations are listed in
 | MQTT option unknown-value preservation | compatibility | `REQ-MQTT-019` |
 | Exact dashboard matcher scores | compatibility algorithm | `REQ-RES-004`–`014` |
 | Managed dashboard full and structure hashes | intended ownership protection | `REQ-DASH-023`–`028` |
-| Embedded data-URL card resource | intended deployment reliability | `REQ-DASH-017`–`019` |
+| Embedded data-URL card resource | legacy compatibility; new delivery uses verified local bundles and uncertain resources are preserved | `REQ-DASH-017`–`019` |
 | Four dashboard locales | intended | `REQ-DASH-014`–`016`, `REQ-CARD-016`–`017` |
 | CSS, SVG coordinates, internal Go type names | replaceable implementation | deliberately not normative |
 | Repository-specific environment inputs | intended configuration contract | exhaustively classified by `REQ-CFG-*` |

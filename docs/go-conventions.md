@@ -103,7 +103,7 @@ No task is complete merely because it compiles or because tests happen to pass.
 ## LANGUAGE VERSION, TOOLCHAIN, AND PORTABILITY
 
   - The go directive in go.mod is the source of truth for the language version. This
-    repository currently declares Go 1.19.
+    repository declares Go 1.27.0 and pins the Go 1.27.4 build toolchain under REQ-REL-016.
   - MUST NOT use syntax, standard-library APIs, or module features newer than the
     declared version unless the same accepted change deliberately raises the version,
     updates delivery requirements, and validates all supported builds.
@@ -177,7 +177,7 @@ No task is complete merely because it compiles or because tests happen to pass.
   - Prefer domain-specific types when values have different units or invariants and
     could otherwise be confused. Avoid wrapper types that add no safety or behavior.
   - Generics MAY be used only when one algorithm genuinely applies to multiple types
-    and the result is clearer than an interface or small duplication. Go 1.19 syntax
+    and the result is clearer than an interface or small duplication. The language version in go.mod
     is the ceiling. Do not introduce generic containers already provided by maps,
     slices, or the standard library.
   - Reflection is a last resort for schema-driven behavior that cannot be expressed
@@ -334,7 +334,7 @@ Errors are values and part of the API contract.
     return a safe zero result with the error.
   - Cleanup errors matter when they can lose or corrupt data. For writes, check Flush,
     Sync, and Close as applicable. Preserve the primary error while retaining relevant
-    cleanup context; Go 1.19 code cannot use errors.Join.
+    cleanup context, respecting the language version declared in go.mod.
   - Preserve context cancellation. Do not translate context.Canceled or
     context.DeadlineExceeded into an unrelated generic error.
   - Error text and logs MUST NOT contain passwords, tokens, encryption keys, private
@@ -576,8 +576,7 @@ Tests prove requirements and protect design. They are not implementation theater
   - Do not sleep to "wait" for concurrency. Synchronize on observable events and use a
     bounded timeout only to prevent a hung test.
   - Call t.Parallel only after proving the test and all subtests share no global state,
-    environment, filesystem path, clock, port, logger, or mutable fixture. Capture a
-    per-iteration test-case value explicitly for Go 1.19 loop semantics.
+    environment, filesystem path, clock, port, logger, or mutable fixture. Check loop-variable capture semantics against the language version in go.mod.
   - Use t.Setenv and t.TempDir. Never depend on a developer's real config, credentials,
     HOME, network, or current time.
   - Avoid package-level mutable mocks. Prefer small fakes that implement consumer-side
@@ -734,7 +733,7 @@ A change is done only when all applicable statements are true:
   [ ] Acceptance criteria and traceability are updated where required.
   [ ] The implementation covers success, failure, cancellation, cleanup, security,
       determinism, and compatibility—not only the happy path.
-  [ ] New APIs are minimal, idiomatic, documented, and compatible with Go 1.19.
+  [ ] New APIs are minimal, idiomatic, documented, and compatible with the language version in go.mod.
   [ ] Tests would fail if the new behavior regressed and include relevant boundaries.
   [ ] Changed files are formatted and all mandatory checks pass.
   [ ] Race, vet, vulnerability, fuzz, build, shell, and container checks were run when

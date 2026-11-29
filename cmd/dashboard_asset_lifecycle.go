@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -68,6 +69,9 @@ type dashboardResourceChange struct {
 	Action    string
 	Canonical haResourceMetadata
 	Before    []haResourceMetadata
+	Expected  haResourceMetadata
+	Original  *haResourceMetadata
+	Mutated   bool
 }
 
 func dashboardHTTPResourceURL(websocketURL, resourceURL string) (string, string, error) {
@@ -279,65 +283,144 @@ func resourceType(resource haResourceMetadata) string {
 	return strings.TrimSpace(resource.ResType)
 }
 
+func (c *haWSClient) setResourceProof(resourceURL, assetHash string, state *haDashboardState) {
+	c.resourceURLs = map[string]bool{resourceURL: true}
+	c.resourceHashes = map[string]bool{assetHash: true}
+	if state == nil {
+		return
+	}
+	for _, asset := range []struct{ url, hash string }{{state.AssetURL, state.AssetHash}, {state.PreviousAssetURL, state.PreviousAssetHash}} {
+		if validAssetProof(asset.url, asset.hash) {
+			c.resourceURLs[asset.url] = true
+			c.resourceHashes[asset.hash] = true
+		}
+	}
+}
+
+func validAssetProof(url, hash string) bool {
+	decoded, err := hex.DecodeString(hash)
+	return err == nil && len(decoded) == sha256.Size && hash == strings.ToLower(hash) && url == "/local/gosungrow/gosungrow-dashboard-cards."+hash[:12]+".js"
+}
+
+func (c *haWSClient) ownsResource(resource haResourceMetadata) bool {
+	if c.resourceURLs[resource.URL] {
+		return true
+	}
+	const prefix = "data:text/javascript;base64,"
+	if !strings.HasPrefix(resource.URL, prefix) {
+		return false
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, base64.NewDecoder(base64.StdEncoding, strings.NewReader(strings.TrimPrefix(resource.URL, prefix)))); err != nil {
+		return false
+	}
+	return c.resourceHashes[hex.EncodeToString(hash.Sum(nil))]
+}
+
+func (c *haWSClient) managedResources(resources []haResourceMetadata) []haResourceMetadata {
+	var owned []haResourceMetadata
+	uncertain := 0
+	for _, resource := range resources {
+		if c.ownsResource(resource) {
+			owned = append(owned, resource)
+		} else {
+			uncertain++
+		}
+	}
+	if uncertain > 0 {
+		fmt.Printf("Dashboard resources: preserved_uncertain_count=%d reason=ownership_unproven\n", uncertain)
+	}
+	return owned
+}
+
+func sameResource(a, b haResourceMetadata) bool {
+	return resourceIDKey(a.ID) == resourceIDKey(b.ID) && a.URL == b.URL && resourceType(a) == resourceType(b)
+}
+
+func (c *haWSClient) verifyResource(ctx context.Context, expected haResourceMetadata) error {
+	resources, err := c.ListResources(ctx)
+	if err != nil {
+		c.resourceConflict = true
+		return err
+	}
+	for _, resource := range resources {
+		if sameResource(resource, expected) {
+			return nil
+		}
+	}
+	c.resourceConflict = true
+	return errors.New("dashboard resource conflict: resource changed or was deleted")
+}
+
 func (c *haWSClient) ActivateManagedResource(ctx context.Context, resourceURL string) (*dashboardResourceChange, error) {
+	if c.resourceURLs == nil {
+		c.resourceURLs = map[string]bool{resourceURL: true}
+	}
 	resources, err := c.ListResources(ctx)
 	if err != nil {
 		return nil, err
 	}
-	change := &dashboardResourceChange{Before: managedDashboardResources(resources)}
+	change := &dashboardResourceChange{Before: c.managedResources(resources)}
 	if len(change.Before) == 0 {
-		if err := c.CreateResource(ctx, resourceURL, dashboardCardResourceType); err != nil {
-			return nil, err
+		var created haResourceMetadata
+		err = c.call(map[string]any{"type": "lovelace/resources/create", "url": resourceURL, "res_type": dashboardCardResourceType}, &created)
+		if err != nil {
+			c.resourceConflict = true
+			return change, err
 		}
+		if created.ID == nil {
+			c.resourceConflict = true
+			return change, errors.New("created dashboard resource identity could not be verified")
+		}
+		change.Expected = haResourceMetadata{ID: created.ID, URL: resourceURL, ResourceType: dashboardCardResourceType}
 		change.Action = "created"
+		change.Mutated = true
 	} else {
 		primary := change.Before[0]
-		if primary.URL == resourceURL && resourceType(primary) == dashboardCardResourceType {
-			change.Action = "unchanged"
-		} else {
+		for _, resource := range change.Before {
+			if resource.URL == resourceURL {
+				primary = resource
+				break
+			}
+		}
+		change.Expected = primary
+		change.Action = "unchanged"
+		if primary.URL != resourceURL || resourceType(primary) != dashboardCardResourceType {
+			if err := c.verifyResource(ctx, primary); err != nil {
+				return change, err
+			}
+			change.Original = &primary
+			change.Expected = haResourceMetadata{ID: primary.ID, URL: resourceURL, ResourceType: dashboardCardResourceType}
+			change.Mutated = true
 			if err := c.UpdateResource(ctx, primary.ID, resourceURL, dashboardCardResourceType); err != nil {
-				return nil, err
+				return change, err
 			}
 			change.Action = "updated"
 		}
 	}
-
-	resources, err = c.ListResources(ctx)
-	if err != nil {
+	if err := c.verifyResource(ctx, change.Expected); err != nil {
 		return change, err
 	}
-	for _, resource := range resources {
-		if resource.URL == resourceURL && resourceType(resource) == dashboardCardResourceType {
-			change.Canonical = resource
-			return change, nil
-		}
+	change.Canonical = change.Expected
+	return change, nil
+}
+
+func resourceIDKey(value any) string { return fmt.Sprint(value) }
+
+func (c *haWSClient) RemoveDuplicateManagedResources(ctx context.Context, canonical haResourceMetadata) error {
+	if err := c.verifyResource(ctx, canonical); err != nil {
+		return err
 	}
-	return change, fmt.Errorf("managed dashboard resource did not re-read as %q type %q", resourceURL, dashboardCardResourceType)
-}
-
-func managedDashboardResources(resources []haResourceMetadata) []haResourceMetadata {
-	managed := make([]haResourceMetadata, 0)
-	for _, resource := range resources {
-		if matchesManagedDashboardCardResource(resource.URL) {
-			managed = append(managed, resource)
-		}
-	}
-	return managed
-}
-
-func resourceIDKey(value any) string {
-	return fmt.Sprint(value)
-}
-
-func (c *haWSClient) RemoveDuplicateManagedResources(ctx context.Context, canonicalID any) error {
 	resources, err := c.ListResources(ctx)
 	if err != nil {
 		return err
 	}
-	canonicalKey := resourceIDKey(canonicalID)
-	for _, resource := range managedDashboardResources(resources) {
-		if resourceIDKey(resource.ID) == canonicalKey {
+	for _, resource := range c.managedResources(resources) {
+		if resourceIDKey(resource.ID) == resourceIDKey(canonical.ID) {
 			continue
+		}
+		if err := c.verifyResource(ctx, resource); err != nil {
+			return err
 		}
 		if err := c.DeleteResource(ctx, resource.ID); err != nil {
 			return err
@@ -347,47 +430,31 @@ func (c *haWSClient) RemoveDuplicateManagedResources(ctx context.Context, canoni
 	if err != nil {
 		return err
 	}
-	if got := len(managedDashboardResources(resources)); got != 1 {
-		return fmt.Errorf("expected one managed dashboard resource after cleanup, got %d", got)
+	owned := c.managedResources(resources)
+	if len(owned) != 1 || !sameResource(owned[0], canonical) {
+		return errors.New("managed resource cleanup could not verify one canonical resource")
 	}
 	return nil
 }
 
-func (c *haWSClient) RestoreManagedResources(ctx context.Context, before []haResourceMetadata) error {
-	current, err := c.ListResources(ctx)
-	if err != nil {
+func (c *haWSClient) RestoreManagedResources(ctx context.Context, change *dashboardResourceChange) error {
+	if change == nil || !change.Mutated {
+		return nil
+	}
+	if err := c.verifyResource(ctx, change.Expected); err != nil {
 		return err
 	}
-	currentManaged := managedDashboardResources(current)
-	beforeByID := make(map[string]haResourceMetadata, len(before))
-	currentByID := make(map[string]haResourceMetadata, len(currentManaged))
-	for _, resource := range before {
-		beforeByID[resourceIDKey(resource.ID)] = resource
+	var err error
+	if change.Original != nil {
+		err = c.UpdateResource(ctx, change.Original.ID, change.Original.URL, resourceType(*change.Original))
+	} else {
+		err = c.DeleteResource(ctx, change.Expected.ID)
 	}
-	for _, resource := range currentManaged {
-		currentByID[resourceIDKey(resource.ID)] = resource
+	if err != nil {
+		c.resourceConflict = true
+		return err
 	}
-	for key, resource := range currentByID {
-		if _, ok := beforeByID[key]; ok {
-			continue
-		}
-		if err := c.DeleteResource(ctx, resource.ID); err != nil {
-			return err
-		}
-	}
-	for key, resource := range beforeByID {
-		if currentResource, ok := currentByID[key]; ok {
-			if currentResource.URL != resource.URL || resourceType(currentResource) != resourceType(resource) {
-				if err := c.UpdateResource(ctx, resource.ID, resource.URL, resourceType(resource)); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		if err := c.CreateResource(ctx, resource.URL, resourceType(resource)); err != nil {
-			return err
-		}
-	}
+	change.Mutated = false
 	return nil
 }
 
@@ -395,11 +462,20 @@ func (c *haWSClient) DeleteResource(_ context.Context, resourceID any) error {
 	return c.call(map[string]any{"type": "lovelace/resources/delete", "resource_id": resourceID}, nil)
 }
 
-func cleanupDashboardAssetFiles(assetRoots []string, keepHashes ...string) error {
+func cleanupDashboardAssetFiles(assetRoots []string, resources []haResourceMetadata, keepHashes ...string) error {
 	keep := make(map[string]struct{}, len(keepHashes))
 	for _, hash := range keepHashes {
 		if len(hash) >= 12 {
-			keep[strings.ToLower(hash[:12])] = struct{}{}
+			keep[dashboardCardFilePrefix+strings.ToLower(hash[:12])+".js"] = struct{}{}
+		}
+	}
+	for _, resource := range resources {
+		parsed, err := url.Parse(resource.URL)
+		if err != nil {
+			continue
+		}
+		if name, local := strings.CutPrefix(parsed.Path, "/local/"+dashboardCardResourceDir+"/"); local {
+			keep[name] = struct{}{}
 		}
 	}
 	var failures []string
@@ -417,15 +493,12 @@ func cleanupDashboardAssetFiles(assetRoots []string, keepHashes ...string) error
 			if entry.IsDir() {
 				continue
 			}
-			match := managedDashboardBundlePattern.FindStringSubmatch(entry.Name())
 			legacy := entry.Name() == dashboardCardSourceFile
-			if match == nil && !legacy {
+			if !managedDashboardBundlePattern.MatchString(entry.Name()) && !legacy {
 				continue
 			}
-			if match != nil {
-				if _, retained := keep[match[1]]; retained {
-					continue
-				}
+			if _, retained := keep[entry.Name()]; retained {
+				continue
 			}
 			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !os.IsNotExist(err) {
 				failures = append(failures, err.Error())

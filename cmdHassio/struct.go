@@ -1,6 +1,8 @@
 package cmdHassio
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"github.com/MickMake/GoUnify/Only"
@@ -9,7 +11,9 @@ import (
 	"github.com/roth-andreas/gosungrow-home-assistant/defaults"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/AppService/getDeviceList"
 	"github.com/roth-andreas/gosungrow-home-assistant/iSolarCloud/api/GoStruct/valueTypes"
+	"net"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -25,6 +29,9 @@ func projectSoftwareVersion(name string) string {
 }
 
 type Mqtt struct {
+	TLS          bool   `json:"tls"`
+	CAFile       string `json:"ca_file"`
+	tlsConfig    *tls.Config
 	ClientId     string        `json:"client_id"`
 	Username     string        `json:"username"`
 	Password     string        `json:"password"`
@@ -66,7 +73,8 @@ func New(req Mqtt) *Mqtt {
 
 	for range Only.Once {
 		ret = Mqtt{
-			ClientId:       req.ClientId,
+			ClientId: req.ClientId,
+			TLS:      req.TLS, CAFile: req.CAFile,
 			Username:       req.Username,
 			Password:       req.Password,
 			Host:           req.Host,
@@ -141,38 +149,35 @@ func (m *Mqtt) IsNewDay() bool {
 }
 
 func (m *Mqtt) setUrl() error {
-
-	for range Only.Once {
-		var u string
-
-		if m.Host == "" {
-			m.err = errors.New("HASSIO mqtt host not defined")
-			break
-		}
-		u = m.Host
-
-		if m.Port == "" {
-			m.Port = "1883"
-		}
-		u = m.Host + ":" + m.Port
-
-		if m.Username != "" {
-			u = m.Username + "@" + m.Host + ":" + m.Port
-		}
-
-		if m.Password != "" {
-			u = m.Username + ":" + m.Password + "@" + m.Host + ":" + m.Port
-		}
-
-		u = "tcp://" + u
-
-		m.url, m.err = url.Parse(u)
-		if m.err != nil {
-			break
-		}
+	if m.Host == "" {
+		return errors.New("HASSIO mqtt host not defined")
 	}
-
-	return m.err
+	if m.Port == "" {
+		m.Port = "1883"
+	}
+	scheme := "tcp"
+	if m.CAFile != "" && !m.TLS {
+		return errors.New("mqtt CA file requires TLS")
+	}
+	if m.TLS {
+		scheme = "ssl"
+		roots, err := x509.SystemCertPool()
+		if err != nil {
+			return errors.New("mqtt TLS system roots unavailable")
+		}
+		if m.CAFile != "" {
+			pem, err := os.ReadFile(m.CAFile)
+			if err != nil {
+				return errors.New("mqtt TLS CA file unreadable")
+			}
+			if !roots.AppendCertsFromPEM(pem) {
+				return errors.New("mqtt TLS CA file invalid or empty")
+			}
+		}
+		m.tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: m.Host}
+	}
+	m.url = &url.URL{Scheme: scheme, Host: net.JoinHostPort(m.Host, m.Port)}
+	return nil
 }
 
 func (m *Mqtt) SetAuth(username string, password string) error {
@@ -206,6 +211,10 @@ func (m *Mqtt) Connect() error {
 		for !token.WaitTimeout(3 * time.Second) {
 		}
 		if m.err = token.Error(); m.err != nil {
+			var certificateError *tls.CertificateVerificationError
+			if m.TLS && errors.As(m.err, &certificateError) {
+				m.err = errors.New("mqtt TLS certificate verification failed")
+			}
 			break
 		}
 		if m.ClientId == "" {
@@ -293,10 +302,10 @@ func (m *Mqtt) Disconnect() error {
 func (m *Mqtt) createClientOptions() error {
 	for range Only.Once {
 		m.clientOptions = mqtt.NewClientOptions()
-		m.clientOptions.AddBroker(fmt.Sprintf("tcp://%s", m.url.Host))
-		m.clientOptions.SetUsername(m.url.User.Username())
-		password, _ := m.url.User.Password()
-		m.clientOptions.SetPassword(password)
+		m.clientOptions.AddBroker(m.url.String())
+		m.clientOptions.SetTLSConfig(m.tlsConfig)
+		m.clientOptions.SetUsername(m.Username)
+		m.clientOptions.SetPassword(m.Password)
 		m.clientOptions.SetClientID(m.ClientId)
 
 		m.clientOptions.WillTopic = JoinStringsForTopic(m.Prefix, LabelSensor, m.ClientId, "state")
